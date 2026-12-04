@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
 const { query, checkDatabase } = require('./db');
@@ -142,6 +143,17 @@ const io = new Server(server, {
   maxHttpBufferSize: 1e5,
 });
 
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token || !process.env.JWT_SECRET) return next(new Error('Sign in is required for online play.'));
+  try {
+    const session = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'akwaaba-chess' });
+    socket.data.playerId = session.sub;
+    socket.data.playerName = safeName(session.name);
+    next();
+  } catch { next(new Error('Your session has expired. Please sign in again.')); }
+});
+
 const rooms = new Map();
 const queue = [];
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -172,7 +184,7 @@ io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
   socket.on('create_game', (payload = {}, reply = () => {}) => {
     if (rooms.size >= 5000) return reply({ ok: false, error: 'The game service is busy. Try again shortly.' });
-    const room = createRoom(socket, payload.name);
+    const room = createRoom(socket, socket.data.playerName);
     reply({ ok: true, room: snapshot(room), color: 'w' });
   });
   socket.on('join_game', (payload = {}, reply = () => {}) => {
@@ -181,7 +193,7 @@ io.on('connection', socket => {
     if (!room) return reply({ ok: false, error: 'Game not found.' });
     if (room.players.size >= 2) return reply({ ok: false, error: 'This game already has two players.' });
     const color = room.players.size === 0 ? 'w' : 'b';
-    room.players.set(socket.id, { name: safeName(payload.name), color });
+    room.players.set(socket.id, { name: socket.data.playerName, color });
     socket.join(code);
     sendState(room);
     reply({ ok: true, room: snapshot(room), color });
@@ -189,14 +201,14 @@ io.on('connection', socket => {
   socket.on('find_match', (payload = {}, reply = () => {}) => {
     const waitingIndex = queue.findIndex(item => item.socketId !== socket.id && io.sockets.sockets.has(item.socketId));
     if (waitingIndex < 0) {
-      if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: safeName(payload.name) });
+      if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: socket.data.playerName });
       return reply({ ok: true, waiting: true });
     }
     const waiting = queue.splice(waitingIndex, 1)[0];
     const opponent = io.sockets.sockets.get(waiting.socketId);
     if (!opponent) return reply({ ok: false, error: 'Opponent disconnected. Try again.' });
     const room = createRoom(opponent, waiting.name);
-    room.players.set(socket.id, { name: safeName(payload.name), color: 'b' });
+    room.players.set(socket.id, { name: socket.data.playerName, color: 'b' });
     socket.join(room.code);
     sendState(room);
     reply({ ok: true, waiting: false, room: snapshot(room), color: 'b' });
