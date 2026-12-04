@@ -198,7 +198,7 @@ function startClock(room) {
     const remaining = room.clocks[side] - (Date.now() - room.clockStartedAt);
     if (remaining <= 0) {
       room.clocks[side] = 0; room.gameResult = side === 'w' ? '0-1' : '1-0'; stopClock(room);
-      if (room.gameId) query('UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW() WHERE id=$4 AND finished_at IS NULL', [room.gameResult, room.game.pgn(), room.game.fen(), room.gameId]).catch(error => console.error('Timeout persistence failed:', error.message));
+      if (room.gameId) persistRoomFinish(room, room.gameResult).catch(error => console.error('Timeout persistence failed:', error.message));
       io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'timeout' });
     }
     sendState(room);
@@ -223,24 +223,35 @@ async function persistRoomStart(room) {
   }
 }
 
-async function persistRoomFinish(room) {
-  if (!room.gameId || !room.game.isGameOver() || room.persistenceFinished) return;
+async function persistRoomFinish(room, forcedResult = null) {
+  if (!room.gameId || room.persistenceFinished) return;
+  const result = forcedResult || (room.game.isCheckmate() ? (room.game.turn() === 'w' ? '0-1' : '1-0') : '1/2-1/2');
   room.persistenceFinished = true;
-  const result = room.game.isCheckmate()
-    ? (room.game.turn() === 'w' ? '0-1' : '1-0')
-    : '1/2-1/2';
   try {
-    await query(
-      `UPDATE games SET result = $1, pgn = $2, final_fen = $3, finished_at = NOW()
-       WHERE id = $4 AND finished_at IS NULL`,
-      [result, room.game.pgn(), room.game.fen(), room.gameId]
-    );
-  } catch (error) {
-    room.persistenceFinished = false;
-    console.error('Could not persist completed game:', error.message);
-  }
+    await query(`WITH finished AS (
+      UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW()
+      WHERE id=$4 AND finished_at IS NULL RETURNING white_player, black_player, time_control
+    ), pair AS (
+      SELECT f.white_player, f.black_player, f.time_control,
+        MAX(r.rating) FILTER (WHERE r.user_id=f.white_player) AS wr,
+        MAX(r.rating) FILTER (WHERE r.user_id=f.black_player) AS br
+      FROM finished f JOIN player_ratings r ON r.user_id IN (f.white_player,f.black_player) AND r.time_control=f.time_control
+      GROUP BY f.white_player,f.black_player,f.time_control
+    ), delta AS (
+      SELECT *, round(32 * ((CASE WHEN $1='1-0' THEN 1.0 WHEN $1='0-1' THEN 0.0 ELSE 0.5 END)
+        - 1.0/(1.0+power(10.0,(br-wr)::numeric/400.0))))::int AS wd FROM pair
+    ), updated AS (
+      UPDATE player_ratings r SET
+        rating=GREATEST(100,LEAST(4000,r.rating+CASE WHEN r.user_id=d.white_player THEN d.wd ELSE -d.wd END)),
+        games_played=r.games_played+1,
+        wins=r.wins+CASE WHEN (r.user_id=d.white_player AND $1='1-0') OR (r.user_id=d.black_player AND $1='0-1') THEN 1 ELSE 0 END,
+        losses=r.losses+CASE WHEN (r.user_id=d.white_player AND $1='0-1') OR (r.user_id=d.black_player AND $1='1-0') THEN 1 ELSE 0 END,
+        draws=r.draws+CASE WHEN $1='1/2-1/2' THEN 1 ELSE 0 END, updated_at=NOW()
+      FROM delta d WHERE r.user_id IN (d.white_player,d.black_player) AND r.time_control=d.time_control RETURNING r.user_id
+    ) SELECT COUNT(*)::int AS rated_players FROM updated`,
+    [result, room.game.pgn(), room.game.fen(), room.gameId]);
+  } catch (error) { room.persistenceFinished=false; console.error('Could not persist rated game result:',error.message); }
 }
-
 io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
   socket.on('create_game', (payload = {}, reply = () => {}) => {
@@ -328,7 +339,7 @@ io.on('connection', socket => {
     if (payload.accept === true) {
       stopClock(room);
       room.gameResult = '1/2-1/2'; room.gameOverReason = 'agreement';
-      if (room.gameId) { try { await query("UPDATE games SET result='1/2-1/2', pgn=$1, final_fen=$2, finished_at=NOW() WHERE id=$3 AND finished_at IS NULL", [room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save agreed draw:', error.message); } }
+      if (room.gameId) { try { await persistRoomFinish(room, '1/2-1/2'); } catch (error) { console.error('Could not save agreed draw:', error.message); } }
       room.drawOffer = null; sendState(room); io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'draw_agreed' });
     } else { room.drawOffer = null; sendState(room); io.to(room.code).emit('draw_declined'); }
     reply({ ok: true });
@@ -339,7 +350,7 @@ io.on('connection', socket => {
     stopClock(room);
     const color = room.players.get(socket.id).color;
     room.gameResult = color === 'w' ? '0-1' : '1-0'; room.gameOverReason = 'resignation';
-    if (room.gameId) { try { await query('UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW() WHERE id=$4 AND finished_at IS NULL', [room.gameResult, room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save resignation:', error.message); } }
+    if (room.gameId) { try { await persistRoomFinish(room, room.gameResult); } catch (error) { console.error('Could not save resignation:', error.message); } }
     sendState(room); io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'resignation' }); reply({ ok: true });
   });
   socket.on('cancel_matchmaking', reply => {
