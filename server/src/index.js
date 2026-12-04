@@ -156,6 +156,8 @@ io.use((socket, next) => {
 
 const rooms = new Map();
 const queue = [];
+const reconnectTimers = new Map();
+const RECONNECT_GRACE_MS = 60_000;
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
 const snapshot = room => ({
   code: room.code,
@@ -173,7 +175,7 @@ function createRoom(socket, name) {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
   const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', persistenceStarted: false };
-  room.players.set(socket.id, { name: safeName(name), color: 'w' });
+  room.players.set(socket.id, { name: safeName(name), color: 'w', playerId: socket.data.playerId, connected: true });
   rooms.set(code, room);
   socket.join(code);
   return room;
@@ -221,6 +223,8 @@ io.on('connection', socket => {
   socket.on('create_game', (payload = {}, reply = () => {}) => {
     if (rooms.size >= 5000) return reply({ ok: false, error: 'The game service is busy. Try again shortly.' });
     const room = createRoom(socket, socket.data.playerName);
+    const timeControl = String(payload.timeControl || 'rapid').toLowerCase();
+    room.timeControl = ['bullet', 'blitz', 'rapid', 'classical'].includes(timeControl) ? timeControl : 'rapid';
     reply({ ok: true, room: snapshot(room), color: 'w' });
   });
   socket.on('join_game', async (payload = {}, reply = () => {}) => {
@@ -229,8 +233,9 @@ io.on('connection', socket => {
     if (!room) return reply({ ok: false, error: 'Game not found.' });
     if (room.players.size >= 2) return reply({ ok: false, error: 'This game already has two players.' });
     const color = room.players.size === 0 ? 'w' : 'b';
-    room.players.set(socket.id, { name: socket.data.playerName, color });
+    room.players.set(socket.id, { name: socket.data.playerName, color, playerId: socket.data.playerId, connected: true });
     socket.join(code);
+    await persistRoomStart(room);
     sendState(room);
     reply({ ok: true, room: snapshot(room), color });
   });
@@ -244,11 +249,29 @@ io.on('connection', socket => {
     const opponent = io.sockets.sockets.get(waiting.socketId);
     if (!opponent) return reply({ ok: false, error: 'Opponent disconnected. Try again.' });
     const room = createRoom(opponent, waiting.name);
-    room.players.set(socket.id, { name: socket.data.playerName, color: 'b' });
+    room.players.set(socket.id, { name: socket.data.playerName, color: 'b', playerId: socket.data.playerId, connected: true });
     socket.join(room.code);
+    await persistRoomStart(room);
     sendState(room);
     reply({ ok: true, waiting: false, room: snapshot(room), color: 'b' });
     opponent.emit('match_found', { room: snapshot(room), color: 'w' });
+  });
+  socket.on('reconnect_game', (payload = {}, reply = () => {}) => {
+    const code = String(payload.code || '').trim().toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return reply({ ok: false, error: 'Game is no longer available.' });
+    const entry = [...room.players.entries()].find(([, player]) => player.playerId === socket.data.playerId);
+    if (!entry) return reply({ ok: false, error: 'This account is not a player in that game.' });
+    const [oldSocketId, player] = entry;
+    const timerKey = `${code}:${player.playerId}`;
+    clearTimeout(reconnectTimers.get(timerKey));
+    reconnectTimers.delete(timerKey);
+    room.players.delete(oldSocketId);
+    player.connected = true;
+    room.players.set(socket.id, player);
+    socket.join(code);
+    sendState(room);
+    reply({ ok: true, room: snapshot(room), color: player.color });
   });
   socket.on('make_move', (payload = {}, reply = () => {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
@@ -259,6 +282,7 @@ io.on('connection', socket => {
     try {
       const move = room.game.move({ from: payload.from, to: payload.to, ...(payload.promotion ? { promotion: payload.promotion } : {}) });
       sendState(room);
+      if (room.game.isGameOver()) await persistRoomFinish(room);
       reply({ ok: true, move, room: snapshot(room) });
     } catch { reply({ ok: false, error: 'Invalid or illegal move.' }); }
   });
@@ -274,10 +298,21 @@ io.on('connection', socket => {
     const queueIndex = queue.findIndex(item => item.socketId === socket.id);
     if (queueIndex >= 0) queue.splice(queueIndex, 1);
     for (const [code, room] of rooms) {
-      if (room.players.delete(socket.id)) {
-        if (room.players.size === 0) rooms.delete(code);
-        else sendState(room);
-      }
+      const player = room.players.get(socket.id);
+      if (!player) continue;
+      player.connected = false;
+      sendState(room);
+      const timerKey = `${code}:${player.playerId}`;
+      clearTimeout(reconnectTimers.get(timerKey));
+      reconnectTimers.set(timerKey, setTimeout(() => {
+        reconnectTimers.delete(timerKey);
+        const current = [...room.players.entries()].find(([, item]) => item.playerId === player.playerId);
+        if (current && !current[1].connected) {
+          room.players.delete(current[0]);
+          if (room.players.size === 0) rooms.delete(code);
+          else sendState(room);
+        }
+      }, RECONNECT_GRACE_MS));
     }
   });
 });
