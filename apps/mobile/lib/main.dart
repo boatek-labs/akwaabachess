@@ -66,10 +66,10 @@ class _ChessHomePageState extends State<ChessHomePage> {
   }
 
   String get status {
-    if (game.in_checkmate) return 'Checkmate — ${game.turn == 'w' ? 'Black' : 'White'} wins';
+    if (game.in_checkmate) return 'Checkmate — ${game.turn == rules.WHITE ? 'Black' : 'White'} wins';
     if (game.in_stalemate) return 'Draw by stalemate';
     if (game.in_draw) return 'Game drawn';
-    if (game.in_check) return '${game.turn == 'w' ? 'White' : 'Black'} is in check';
+    if (game.in_check) return '${game.turn == rules.WHITE ? 'White' : 'Black'} is in check';
     return '${game.turn == 'w' ? 'White' : 'Black'} to move';
   }
 
@@ -87,7 +87,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
       }
       try {
         final result = game.move(move);
-        if (result != null) moveLog.add(result['san']?.toString() ?? '$selected-$square');
+        if (result) moveLog.add(game.san_moves().last ?? '$selected-$square');
       } catch (_) {
         // An invalid move is simply ignored; the engine remains authoritative.
       }
@@ -97,10 +97,10 @@ class _ChessHomePageState extends State<ChessHomePage> {
 
     if (current.isNotEmpty && ((game.turn == 'w' && current == current.toUpperCase()) ||
         (game.turn == 'b' && current == current.toLowerCase()))) {
-      final legal = game.moves(square: square, verbose: true);
+      final legal = game.moves({'square': square, 'verbose': true});
       setState(() {
         selected = square;
-        targets = legal.map((move) => move.to.toString()).toList();
+        targets = legal.map((move) => (move as Map)['to'].toString()).toList();
       });
     } else {
       setState(() { selected = null; targets = []; });
