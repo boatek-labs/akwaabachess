@@ -16,3 +16,6 @@ The server listens on port 3001 by default. Set `ALLOWED_ORIGINS` to a comma-sep
 ## Security / production work still required
 
 This is a multiplayer prototype, not a production deployment. It does not yet authenticate identities, persist live games, rate-limit sockets, provide abuse reporting, run TURN/WebRTC, or maintain authoritative rating updates. Do not expose it publicly with unrestricted CORS. Add authenticated sessions, a persistent room store, request limits and moderation before opening public matchmaking to students.
+
+
+CI runs the Node.js health endpoint test on every server change.
