@@ -12,7 +12,7 @@ void main() {
       final game = Chess();
       game.move('e4');
       game.move('e5');
-      expect(game.turn, WHITE);
+      expect(game.turn, Color.WHITE);
       expect(game.san_moves(), ['e4', 'e5']);
     });
 
