@@ -303,7 +303,7 @@ io.on('connection', socket => {
     if (!room || !room.players.has(socket.id)) return reply({ ok: false, error: 'You are not a player in this game.' });
     const player = room.players.get(socket.id);
     if (player.color !== room.game.turn()) return reply({ ok: false, error: 'It is not your turn.' });
-    if (room.game.isGameOver()) return reply({ ok: false, error: 'This game has ended.' });
+    if (room.game.isGameOver() || room.gameResult) return reply({ ok: false, error: 'This game has ended.' });
     try {
       stopClock(room);
       const move = room.game.move({ from: payload.from, to: payload.to, ...(payload.promotion ? { promotion: payload.promotion } : {}) });
@@ -315,7 +315,7 @@ io.on('connection', socket => {
   });
   socket.on('offer_draw', (payload = {}, reply = () => {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
-    if (!room || !room.players.has(socket.id) || room.game.isGameOver()) return reply({ ok: false, error: 'This game is not available.' });
+    if (!room || !room.players.has(socket.id) || room.game.isGameOver() || room.gameResult) return reply({ ok: false, error: 'This game is not available.' });
     room.drawOffer = socket.id;
     socket.to(room.code).emit('draw_offered', { by: room.players.get(socket.id).name });
     sendState(room); reply({ ok: true });
@@ -324,6 +324,7 @@ io.on('connection', socket => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room || !room.drawOffer || room.drawOffer === socket.id || !room.players.has(socket.id)) return reply({ ok: false, error: 'There is no draw offer to respond to.' });
     if (payload.accept === true) {
+      stopClock(room);
       room.gameResult = '1/2-1/2'; room.gameOverReason = 'agreement';
       if (room.gameId) { try { await query("UPDATE games SET result='1/2-1/2', pgn=$1, final_fen=$2, finished_at=NOW() WHERE id=$3 AND finished_at IS NULL", [room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save agreed draw:', error.message); } }
       room.drawOffer = null; sendState(room); io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'draw_agreed' });
@@ -333,6 +334,7 @@ io.on('connection', socket => {
   socket.on('resign', async (payload = {}, reply = () => {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room || !room.players.has(socket.id) || room.game.isGameOver()) return reply({ ok: false, error: 'This game is not available.' });
+    stopClock(room);
     const color = room.players.get(socket.id).color;
     room.gameResult = color === 'w' ? '0-1' : '1-0'; room.gameOverReason = 'resignation';
     if (room.gameId) { try { await query('UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW() WHERE id=$4 AND finished_at IS NULL', [room.gameResult, room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save resignation:', error.message); } }
