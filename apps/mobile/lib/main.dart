@@ -1,0 +1,265 @@
+import 'package:chess/chess.dart' as rules;
+import 'package:flutter/material.dart';
+
+void main() => runApp(const AkwaabaChessApp());
+
+const ink = Color(0xFF171717);
+const paper = Color(0xFFF7F6F2);
+const red = Color(0xFFCE2B37);
+const gold = Color(0xFFE5B72F);
+const green = Color(0xFF16834A);
+const lightSquare = Color(0xFFECE7D9);
+const darkSquare = Color(0xFF7C806E);
+
+class AkwaabaChessApp extends StatelessWidget {
+  const AkwaabaChessApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Akwaaba Chess',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.light,
+          scaffoldBackgroundColor: paper,
+          colorScheme: ColorScheme.fromSeed(seedColor: red, brightness: Brightness.light),
+          useMaterial3: true,
+          fontFamily: 'Roboto',
+          appBarTheme: const AppBarTheme(backgroundColor: paper, foregroundColor: ink, elevation: 0),
+        ),
+        home: const ChessHomePage(),
+      );
+}
+
+class ChessHomePage extends StatefulWidget {
+  const ChessHomePage({super.key});
+
+  @override
+  State<ChessHomePage> createState() => _ChessHomePageState();
+}
+
+class _ChessHomePageState extends State<ChessHomePage> {
+  rules.Chess game = rules.Chess();
+  String? selected;
+  List<String> targets = [];
+  bool flipped = false;
+  final List<String> moveLog = [];
+
+  static const symbols = {
+    'K': '♔', 'Q': '♕', 'R': '♖', 'B': '♗', 'N': '♘', 'P': '♙',
+    'k': '♚', 'q': '♛', 'r': '♜', 'b': '♝', 'n': '♞', 'p': '♟',
+  };
+
+  List<List<String>> get board {
+    final rows = game.fen.split(' ').first.split('/');
+    return rows.map((row) {
+      final cells = <String>[];
+      for (final char in row.split('')) {
+        final empty = int.tryParse(char);
+        if (empty != null) {
+          cells.addAll(List.filled(empty, ''));
+        } else {
+          cells.add(char);
+        }
+      }
+      return cells;
+    }).toList();
+  }
+
+  String get status {
+    if (game.in_checkmate) return 'Checkmate — ${game.turn == 'w' ? 'Black' : 'White'} wins';
+    if (game.in_stalemate) return 'Draw by stalemate';
+    if (game.in_draw) return 'Game drawn';
+    if (game.in_check) return '${game.turn == 'w' ? 'White' : 'Black'} is in check';
+    return '${game.turn == 'w' ? 'White' : 'Black'} to move';
+  }
+
+  void tapSquare(int row, int col) {
+    if (game.game_over) return;
+    final actualRow = flipped ? 7 - row : row;
+    final actualCol = flipped ? 7 - col : col;
+    final square = '${String.fromCharCode(97 + actualCol)}${8 - actualRow}';
+    final current = board[actualRow][actualCol];
+
+    if (selected != null && targets.contains(square)) {
+      final move = <String, String>{'from': selected!, 'to': square};
+      if (current.toLowerCase() == 'p' && (square.endsWith('8') || square.endsWith('1'))) {
+        move['promotion'] = 'q';
+      }
+      try {
+        final result = game.move(move);
+        if (result != null) moveLog.add(result['san']?.toString() ?? '$selected-$square');
+      } catch (_) {
+        // An invalid move is simply ignored; the engine remains authoritative.
+      }
+      setState(() { selected = null; targets = []; });
+      return;
+    }
+
+    if (current.isNotEmpty && ((game.turn == 'w' && current == current.toUpperCase()) ||
+        (game.turn == 'b' && current == current.toLowerCase()))) {
+      final legal = game.moves(square: square, verbose: true);
+      setState(() {
+        selected = square;
+        targets = legal.map((move) => move.to.toString()).toList();
+      });
+    } else {
+      setState(() { selected = null; targets = []; });
+    }
+  }
+
+  void resetGame() => setState(() {
+        game = rules.Chess();
+        selected = null;
+        targets = [];
+        moveLog.clear();
+      });
+
+  void undoMove() {
+    if (moveLog.isEmpty) return;
+    setState(() {
+      game.undo();
+      moveLog.removeLast();
+      selected = null;
+      targets = [];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cells = board;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: const Row(children: [
+          Icon(Icons.workspace_premium, color: gold, size: 26),
+          SizedBox(width: 9),
+          Text('AKWAABA', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+          SizedBox(width: 6),
+          Text('CHESS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: red, letterSpacing: 2)),
+        ]),
+        actions: [IconButton(tooltip: 'Flip board', onPressed: () => setState(() => flipped = !flipped), icon: const Icon(Icons.flip))],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+              child: Column(
+                children: [
+                  Row(children: [
+                    Container(width: 9, height: 9, decoration: const BoxDecoration(color: green, shape: BoxShape.circle)),
+                    const SizedBox(width: 9),
+                    Expanded(child: Text(status, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
+                    const Text('OFFLINE GAME', style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: Colors.black54, fontWeight: FontWeight.w700)),
+                  ]),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(5)),
+                          child: Column(
+                            children: List.generate(8, (displayRow) {
+                              final row = flipped ? 7 - displayRow : displayRow;
+                              return Expanded(
+                                child: Row(
+                                  children: List.generate(8, (displayCol) {
+                                    final col = flipped ? 7 - displayCol : displayCol;
+                                    final piece = cells[row][col];
+                                    final square = '${String.fromCharCode(97 + col)}${8 - row}';
+                                    final isSelected = selected == square;
+                                    final isTarget = targets.contains(square);
+                                    final isWhite = piece.isNotEmpty && piece == piece.toUpperCase();
+                                    final isLight = (row + col).isEven;
+                                    return Expanded(
+                                      child: GestureDetector(
+                                        onTap: () => tapSquare(displayRow, displayCol),
+                                        child: Semantics(
+                                          label: '${String.fromCharCode(97 + col)} ${8 - row} ${piece.isEmpty ? 'empty' : piece}',
+                                          button: true,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: isSelected ? gold : (isLight ? lightSquare : darkSquare),
+                                              border: isTarget ? Border.all(color: green, width: 3) : null,
+                                            ),
+                                            child: Stack(
+                                              alignment: Alignment.center,
+                                              children: [
+                                                if (isTarget) Container(width: 12, height: 12, decoration: const BoxDecoration(color: green, shape: BoxShape.circle)),
+                                                if (piece.isNotEmpty) Text(symbols[piece] ?? '', style: TextStyle(
+                                                  fontFamily: 'DejaVu Sans',
+                                                  fontSize: 34,
+                                                  height: 1,
+                                                  color: isWhite ? Colors.white : ink,
+                                                  shadows: isWhite ? const [Shadow(color: ink, blurRadius: 2)] : null,
+                                                )),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(child: _ActionButton(icon: Icons.undo, label: 'Undo', onTap: undoMove)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _ActionButton(icon: Icons.refresh, label: 'New game', onTap: resetGame, primary: true)),
+                  ]),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE8E6E2)), borderRadius: BorderRadius.circular(8)),
+                    child: Row(children: [
+                      const Icon(Icons.history, size: 17, color: Colors.black54),
+                      const SizedBox(width: 9),
+                      Expanded(child: Text(moveLog.isEmpty ? 'Your moves will appear here.' : moveLog.join('  ·  '), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.black87))),
+                    ]),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 13),
+                    child: Text('Two players · One device · No internet required', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.icon, required this.label, required this.onTap, this.primary = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 17),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: primary ? ink : Colors.white,
+          foregroundColor: primary ? Colors.white : ink,
+          side: BorderSide(color: primary ? ink : const Color(0xFFDDDBD5)),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        ),
+      );
+}
