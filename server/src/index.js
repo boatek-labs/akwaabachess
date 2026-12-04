@@ -2,21 +2,106 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
+const { query, checkDatabase } = require('./db');
+const { requireAuth, googleSignIn } = require('./auth');
 
-const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000', 'http://localhost:5500'];
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:5500')
+  .split(',').map(value => value.trim()).filter(Boolean);
 const app = express();
-app.use(cors({ origin: allowedOrigins }));
+app.disable('x-powered-by');
+app.use(helmet({ crossOriginEmbedderPolicy: false }));
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS.'));
+  },
+  credentials: true,
+}));
 app.use(express.json({ limit: '32kb' }));
 
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
+const apiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false });
+
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'akwaaba-chess', timestamp: new Date().toISOString() }));
+app.get('/ready', async (_req, res) => {
+  try { await checkDatabase(); res.json({ ok: true, database: 'connected' }); }
+  catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
+});
+app.use('/api', apiLimiter);
+
+app.post('/api/auth/google', authLimiter, async (req, res) => {
+  const idToken = req.body?.credential;
+  if (typeof idToken !== 'string' || idToken.length > 10000) return res.status(400).json({ error: 'A valid Google credential is required.' });
+  try {
+    const result = await googleSignIn(idToken);
+    res.json(result);
+  } catch (error) {
+    const unavailable = /not configured|DATABASE_URL|JWT_SECRET/.test(error.message);
+    res.status(unavailable ? 503 : 401).json({ error: unavailable ? 'Sign-in is not configured on the server yet.' : 'Google sign-in could not be verified.' });
+  }
+});
+
+app.get('/api/me', requireAuth, async (req, res) => {
+  try {
+    const result = await query('SELECT id, display_name, username, email, avatar_url, country_code, created_at FROM users WHERE id = $1', [req.auth.sub]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Player account not found.' });
+    const ratings = await query('SELECT time_control, rating, games_played, wins, draws, losses FROM player_ratings WHERE user_id = $1 ORDER BY time_control', [req.auth.sub]);
+    res.json({ user: result.rows[0], ratings: ratings.rows });
+  } catch { res.status(503).json({ error: 'Player data is temporarily unavailable.' }); }
+});
+
+app.get('/api/leaderboard', async (req, res) => {
+  const control = String(req.query.timeControl || 'rapid').toLowerCase();
+  if (!['bullet', 'blitz', 'rapid', 'classical'].includes(control)) return res.status(400).json({ error: 'Unsupported time control.' });
+  try {
+    const result = await query(
+      `SELECT u.id, u.display_name, u.username, u.avatar_url, u.country_code, r.rating, r.games_played
+       FROM player_ratings r JOIN users u ON u.id = r.user_id
+       WHERE r.time_control = $1 AND r.games_played > 0
+       ORDER BY r.rating DESC, r.games_played DESC LIMIT 50`, [control]
+    );
+    res.json({ timeControl: control, players: result.rows });
+  } catch { res.status(503).json({ error: 'Rankings are not available until the database is connected.' }); }
+});
+
+app.get('/api/games', requireAuth, async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT g.id, g.result, g.time_control, g.pgn, g.started_at, g.finished_at,
+       CASE WHEN g.white_player = $1 THEN 'white' ELSE 'black' END AS player_color,
+       opponent.display_name AS opponent_name
+       FROM games g LEFT JOIN users opponent
+       ON opponent.id = CASE WHEN g.white_player = $1 THEN g.black_player ELSE g.white_player END
+       WHERE g.white_player = $1 OR g.black_player = $1
+       ORDER BY g.started_at DESC LIMIT 50`, [req.auth.sub]
+    );
+    res.json({ games: result.rows });
+  } catch { res.status(503).json({ error: 'Match history is temporarily unavailable.' }); }
+});
+
+app.get('/api/tournaments', async (_req, res) => {
+  try {
+    const result = await query(
+      `SELECT t.id, t.name, t.description, t.format, t.time_control, t.status, t.starts_at,
+       COUNT(e.user_id)::int AS participants
+       FROM tournaments t LEFT JOIN tournament_entries e ON e.tournament_id = t.id
+       WHERE t.status <> 'draft'
+       GROUP BY t.id ORDER BY t.starts_at NULLS LAST, t.created_at DESC LIMIT 50`
+    );
+    res.json({ tournaments: result.rows });
+  } catch { res.status(503).json({ error: 'Tournament listings are not available until the database is connected.' }); }
+});
 
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: allowedOrigins, methods: ['GET', 'POST'] },
   pingInterval: 25000,
   pingTimeout: 20000,
+  maxHttpBufferSize: 1e5,
 });
 
 const rooms = new Map();
@@ -31,6 +116,9 @@ const snapshot = room => ({
   players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),
 });
 
+function safeName(value) {
+  return String(value || 'Player').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 24) || 'Player';
+}
 function createRoom(socket, name) {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
@@ -40,19 +128,15 @@ function createRoom(socket, name) {
   socket.join(code);
   return room;
 }
-function safeName(value) {
-  return String(value || 'Player').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 24) || 'Player';
-}
 function sendState(room) { io.to(room.code).emit('game_state', snapshot(room)); }
 
 io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
-
   socket.on('create_game', (payload = {}, reply = () => {}) => {
+    if (rooms.size >= 5000) return reply({ ok: false, error: 'The game service is busy. Try again shortly.' });
     const room = createRoom(socket, payload.name);
     reply({ ok: true, room: snapshot(room), color: 'w' });
   });
-
   socket.on('join_game', (payload = {}, reply = () => {}) => {
     const code = String(payload.code || '').trim().toUpperCase();
     const room = rooms.get(code);
@@ -64,13 +148,11 @@ io.on('connection', socket => {
     sendState(room);
     reply({ ok: true, room: snapshot(room), color });
   });
-
   socket.on('find_match', (payload = {}, reply = () => {}) => {
     const waitingIndex = queue.findIndex(item => item.socketId !== socket.id && io.sockets.sockets.has(item.socketId));
     if (waitingIndex < 0) {
-      queue.push({ socketId: socket.id, name: safeName(payload.name) });
-      reply({ ok: true, waiting: true });
-      return;
+      if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: safeName(payload.name) });
+      return reply({ ok: true, waiting: true });
     }
     const waiting = queue.splice(waitingIndex, 1)[0];
     const opponent = io.sockets.sockets.get(waiting.socketId);
@@ -82,7 +164,6 @@ io.on('connection', socket => {
     reply({ ok: true, waiting: false, room: snapshot(room), color: 'b' });
     opponent.emit('match_found', { room: snapshot(room), color: 'w' });
   });
-
   socket.on('make_move', (payload = {}, reply = () => {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room || !room.players.has(socket.id)) return reply({ ok: false, error: 'You are not a player in this game.' });
@@ -91,14 +172,10 @@ io.on('connection', socket => {
     if (room.game.isGameOver()) return reply({ ok: false, error: 'This game has ended.' });
     try {
       const move = room.game.move({ from: payload.from, to: payload.to, ...(payload.promotion ? { promotion: payload.promotion } : {}) });
-      if (!move) return reply({ ok: false, error: 'Illegal move.' });
       sendState(room);
       reply({ ok: true, move, room: snapshot(room) });
-    } catch {
-      reply({ ok: false, error: 'Invalid move.' });
-    }
+    } catch { reply({ ok: false, error: 'Invalid or illegal move.' }); }
   });
-
   socket.on('leave_game', (payload = {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room) return;
@@ -107,7 +184,6 @@ io.on('connection', socket => {
     if (room.players.size === 0) rooms.delete(room.code);
     else sendState(room);
   });
-
   socket.on('disconnect', () => {
     const queueIndex = queue.findIndex(item => item.socketId === socket.id);
     if (queueIndex >= 0) queue.splice(queueIndex, 1);
