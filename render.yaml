@@ -2,7 +2,7 @@ services:
   - type: web
     name: akwaaba-chess-api
     runtime: docker
-    plan: starter
+    plan: free
     region: frankfurt
     healthCheckPath: /health
     envVars:
