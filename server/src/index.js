@@ -5,6 +5,7 @@ const cors = require('cors');
 const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
 
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000', 'http://localhost:5500'];
 const app = express();
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '32kb' }));
@@ -20,7 +21,6 @@ const io = new Server(server, {
 
 const rooms = new Map();
 const queue = [];
-const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000', 'http://localhost:5500'];
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
 const snapshot = room => ({
   code: room.code,
