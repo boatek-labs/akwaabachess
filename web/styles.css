@@ -33,3 +33,79 @@ body{background:var(--paper);color:var(--ink)}
 .academy-band{background:linear-gradient(110deg,#e6ded0,#eee8dc);border-top:1px solid #d5cbb9}
 .button,.button-dark,.button-light{border-radius:0;box-shadow:none}
 @media(max-width:700px){.hero{min-height:0}.hero:before{inset:45% -25% 0 15%;clip-path:polygon(25% 0,100% 0,100% 100%,0 100%)}.hero h1{font-size:clamp(49px,13vw,69px);letter-spacing:-3px}.ghana-flag{width:115px;height:70px;right:-22px;top:-30px}.feature-grid{grid-template-columns:1fr;border-bottom:0}.feature,.feature+.feature{padding:23px 0;min-height:0;border-right:0;border-bottom:1px solid var(--line)}.feature p{min-height:0}}
+
+
+/* Akwaaba Chess — premium creative direction, inspired by the supplied references */
+:root{--paper:#f5f1eb;--ink:#11110f;--muted:#74716b;--line:#ddd7ce;--accent:#ef4b18;--red:#ce2028;--gold:#f4c430;--green:#087b43}
+body{background:var(--paper);color:var(--ink)}
+.site-header{height:78px;background:rgba(245,241,235,.88);border-bottom:1px solid rgba(17,17,15,.09);backdrop-filter:blur(18px)}
+.brand img{filter:contrast(1.08)}
+.main-nav a{font-size:12px;color:#33312d;transition:color .2s}
+.main-nav a:hover,.sign-in:hover{color:var(--accent)}
+.header-cta{display:inline-flex;align-items:center;gap:12px;border:1px solid #c9c2b8;border-radius:99px;padding:12px 19px;font-size:11px;font-weight:750;transition:all .25s}
+.header-cta:hover{background:var(--ink);color:white;border-color:var(--ink)}
+.hero{min-height:680px;padding-top:75px;padding-bottom:88px;isolation:isolate}
+.hero:before{inset:0 0 0 42%;background:radial-gradient(ellipse at 68% 46%,rgba(239,75,24,.16),transparent 55%),linear-gradient(130deg,transparent 25%,rgba(239,75,24,.08) 70%,transparent);clip-path:none;opacity:1}
+.hero-copy{max-width:590px}
+.hero h1{font-size:clamp(58px,7vw,96px);letter-spacing:-.075em;line-height:.92;font-weight:850}
+.hero h1 span{color:var(--accent)}
+.hero-text{font-size:15px;line-height:1.85;max-width:430px;color:#625f59}
+.hero-link{display:inline-flex;align-items:center;gap:14px;background:var(--accent);color:#fff;border:0;border-radius:99px;padding:15px 21px;box-shadow:0 10px 24px rgba(239,75,24,.16);transition:transform .25s,box-shadow .25s}
+.hero-link:hover{color:#fff;transform:translateY(-3px);box-shadow:0 14px 28px rgba(239,75,24,.25)}
+.hero-actions{gap:22px}
+.text-link{border:0;color:#4e4b46}
+.hero-note{margin-top:42px}
+.hero-art{border:0;background:transparent;box-shadow:none;padding:12px 8px 10px;max-width:540px}
+.hero-art:before{content:"";position:absolute;inset:8% 2% 8% 4%;background:linear-gradient(135deg,#fff9f2,#e8e0d7);border-radius:48% 48% 44% 44%;filter:blur(1px);z-index:-2}
+.hero-art:after{content:"";position:absolute;width:125%;height:25%;left:-12%;top:40%;border:8px solid rgba(239,75,24,.82);border-left-color:transparent;border-right-color:rgba(239,75,24,.18);border-radius:50%;transform:rotate(-17deg);filter:blur(1.2px);z-index:-1;pointer-events:none}
+.chess-stage{padding:30px 5% 20px}
+.board{transform:perspective(900px) rotateY(-8deg) rotateX(3deg);box-shadow:18px 25px 45px #17120d25;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.hero-art:hover .board{transform:perspective(900px) rotateY(-2deg) rotateX(0) translateY(-5px)}
+.square.dark{background:#343d35}
+.square.light{background:#e9e0d4}
+.square{font-size:clamp(22px,3.3vw,37px)}
+.board-caption{color:#5d5952}
+.ghana-flag{width:118px;height:70px;inset:-15px -24px auto auto;transform:rotate(9deg);opacity:.94}
+.floating-label{border-radius:14px;padding:13px 16px;background:rgba(255,253,249,.92);box-shadow:0 14px 35px #17120d12;backdrop-filter:blur(10px)}
+.label-one{left:-45px;top:22%}.label-two{right:-38px;bottom:16%}
+.intro-strip{background:#11110f;color:#f5f1eb;padding:24px 8%;font-size:10px;letter-spacing:2.3px}
+.section{padding-top:105px;padding-bottom:105px}
+.section-heading h2,.ranking-band h2,.academy-band h2{font-size:clamp(37px,4.4vw,58px);letter-spacing:-.065em}
+.section-heading>p{font-size:13px}
+.feature-grid{gap:26px;border:0}
+.feature{min-height:250px;padding:25px 0 24px;border-top:1px solid var(--line);background:transparent!important;color:var(--ink)!important}
+.feature-number{right:0;top:25px;color:#8b867e}
+.feature-icon{width:46px;height:46px;border:1px solid #d6cfc5;border-radius:50%;display:grid;place-items:center;font-size:25px;margin-bottom:25px}
+.feature h3{font-size:21px;letter-spacing:-.7px}
+.feature p{font-size:12px;line-height:1.8;color:#706c65;opacity:1;max-width:280px}
+.feature>a{font-size:11px;color:var(--accent);border-bottom:1px solid #e5a28c;padding-bottom:6px}
+.ranking-band{background:#11110f;color:#f5f1eb;position:relative;overflow:hidden}
+.ranking-band:after{content:"♞";position:absolute;right:3%;top:-28%;font:clamp(240px,34vw,480px)/1 Georgia,serif;color:rgba(255,255,255,.035);pointer-events:none}
+.ranking-preview{background:#1c1c19;border:1px solid #ffffff17;border-radius:18px}
+.rank-avatar{border-radius:12px}
+.community-panel{background:#eae3d9;border-radius:22px;overflow:hidden}
+.community-copy h3{font-size:clamp(27px,3vw,39px);letter-spacing:-.06em}
+.community-stats strong{font-size:35px;letter-spacing:-.06em}
+.empty-state{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:28px 0}
+.empty-symbol{background:#e9e1d7;border-radius:50%}
+.academy-band{background:#eee5d9;position:relative;overflow:hidden}
+.academy-band:after{content:"♟";position:absolute;right:8%;bottom:-60px;font:300px/1 Georgia,serif;color:#11111108}
+.academy-band h2{position:relative;z-index:1}
+.academy-band .inline-cta{position:relative;z-index:1;color:var(--accent)}
+.site-footer{background:var(--paper);border-color:var(--line)}
+.toast{border-radius:99px}
+@media(max-width:700px){
+ .site-header{height:68px}.header-cta{padding:10px 13px;font-size:10px}
+ .hero{min-height:0;padding-top:54px;padding-bottom:66px;gap:42px}
+ .hero h1{font-size:clamp(54px,14vw,76px);letter-spacing:-.075em}
+ .hero-art{width:calc(100% - 22px);padding:8px 4px}
+ .hero-art:after{border-width:5px}
+ .label-one{left:-18px}.label-two{right:-15px}
+ .section{padding-top:72px;padding-bottom:72px}
+ .feature-grid{gap:5px}
+ .feature{min-height:0;padding:24px 0}
+ .ranking-band{padding-top:68px;padding-bottom:68px}
+ .community-copy{padding:28px 24px}.community-stats{padding:8px 24px 30px}
+ .academy-band:after{right:-8%;font-size:220px}
+}
+@media(prefers-reduced-motion:reduce){.board,.hero-link,.header-cta{transition:none!important}}
