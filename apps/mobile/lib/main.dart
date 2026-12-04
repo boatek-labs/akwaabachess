@@ -88,8 +88,12 @@ class _ChessHomePageState extends State<ChessHomePage> {
         move['promotion'] = 'q';
       }
       try {
+        final legalMove = game.moves({'square': selected, 'verbose': true})
+            .cast<Map>()
+            .firstWhere((candidate) => candidate['to'] == square);
+        final san = legalMove['san']?.toString() ?? '$selected-$square';
         final result = game.move(move);
-        if (result) moveLog.add(game.san_moves().last ?? '$selected-$square');
+        if (result) moveLog.add(san);
       } catch (_) {
         // An invalid move is simply ignored; the engine remains authoritative.
       }
