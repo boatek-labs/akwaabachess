@@ -12,13 +12,13 @@ void main() {
       final game = Chess();
       game.move('e4');
       game.move('e5');
-      expect(game.turn, 'w');
-      expect(game.getHistory(), ['e4', 'e5']);
+      expect(game.turn, WHITE);
+      expect(game.san_moves(), ['e4', 'e5']);
     });
 
     test('rejects an illegal move', () {
       final game = Chess();
-      expect(() => game.move('e5'), throwsA(anything));
+      expect(game.move('e5'), isFalse);
       expect(game.fen, Chess().fen);
     });
 
