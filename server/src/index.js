@@ -158,13 +158,15 @@ const rooms = new Map();
 const queue = [];
 const reconnectTimers = new Map();
 const RECONNECT_GRACE_MS = 60_000;
+const CONTROL_MS = { bullet: 60000, blitz: 300000, rapid: 600000, classical: 1800000 };
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
 const snapshot = room => ({
   code: room.code,
   fen: room.game.fen(),
   turn: room.game.turn(),
   pgn: room.game.pgn(),
-  status: room.game.isGameOver() ? (room.game.isCheckmate() ? 'checkmate' : 'draw') : 'playing',
+  status: room.game.isGameOver() ? (room.game.isCheckmate() ? 'checkmate' : 'draw') : (room.gameResult ? 'finished' : 'playing'),
+  clocks: room.clocks,
   players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),
 });
 
@@ -174,13 +176,34 @@ function safeName(value) {
 function createRoom(socket, name) {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
-  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', persistenceStarted: false };
+  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', clocks: { w: 600000, b: 600000 }, activeClock: null, clockStartedAt: 0, clockTimer: null, gameResult: null, persistenceStarted: false };
   room.players.set(socket.id, { name: safeName(name), color: 'w', playerId: socket.data.playerId, connected: true });
   rooms.set(code, room);
   socket.join(code);
   return room;
 }
 function sendState(room) { io.to(room.code).emit('game_state', snapshot(room)); }
+function stopClock(room) {
+  if (room.activeClock) room.clocks[room.activeClock] = Math.max(0, room.clocks[room.activeClock] - (Date.now() - room.clockStartedAt));
+  room.activeClock = null; room.clockStartedAt = 0;
+  if (room.clockTimer) clearInterval(room.clockTimer); room.clockTimer = null;
+}
+function startClock(room) {
+  if (room.players.size !== 2 || room.gameResult || room.game.isGameOver()) return;
+  room.activeClock = room.game.turn(); room.clockStartedAt = Date.now();
+  if (room.clockTimer) clearInterval(room.clockTimer);
+  room.clockTimer = setInterval(() => {
+    const side = room.activeClock;
+    if (!side) return;
+    const remaining = room.clocks[side] - (Date.now() - room.clockStartedAt);
+    if (remaining <= 0) {
+      room.clocks[side] = 0; room.gameResult = side === 'w' ? '0-1' : '1-0'; stopClock(room);
+      if (room.gameId) query('UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW() WHERE id=$4 AND finished_at IS NULL', [room.gameResult, room.game.pgn(), room.game.fen(), room.gameId]).catch(error => console.error('Timeout persistence failed:', error.message));
+      io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'timeout' });
+    }
+    sendState(room);
+  }, 500);
+}
 
 async function persistRoomStart(room) {
   if (room.persistenceStarted || room.players.size !== 2) return;
@@ -225,6 +248,7 @@ io.on('connection', socket => {
     const room = createRoom(socket, socket.data.playerName);
     const timeControl = String(payload.timeControl || 'rapid').toLowerCase();
     room.timeControl = ['bullet', 'blitz', 'rapid', 'classical'].includes(timeControl) ? timeControl : 'rapid';
+    room.clocks = { w: CONTROL_MS[room.timeControl], b: CONTROL_MS[room.timeControl] };
     reply({ ok: true, room: snapshot(room), color: 'w' });
   });
   socket.on('join_game', async (payload = {}, reply = () => {}) => {
@@ -236,6 +260,7 @@ io.on('connection', socket => {
     room.players.set(socket.id, { name: socket.data.playerName, color, playerId: socket.data.playerId, connected: true });
     socket.join(code);
     await persistRoomStart(room);
+    startClock(room);
     sendState(room);
     reply({ ok: true, room: snapshot(room), color });
   });
@@ -280,7 +305,9 @@ io.on('connection', socket => {
     if (player.color !== room.game.turn()) return reply({ ok: false, error: 'It is not your turn.' });
     if (room.game.isGameOver()) return reply({ ok: false, error: 'This game has ended.' });
     try {
+      stopClock(room);
       const move = room.game.move({ from: payload.from, to: payload.to, ...(payload.promotion ? { promotion: payload.promotion } : {}) });
+      startClock(room);
       sendState(room);
       if (room.game.isGameOver()) await persistRoomFinish(room);
       reply({ ok: true, move, room: snapshot(room) });
