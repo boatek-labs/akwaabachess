@@ -69,6 +69,14 @@ app.get('/api/leaderboard', async (req, res) => {
   } catch { res.status(503).json({ error: 'Rankings are not available until the database is connected.' }); }
 });
 
+app.get('/api/players/search', async (req,res)=>{
+  const term=String(req.query.q||'').trim().replace(/[\\%_]/g,'').slice(0,32);
+  if(term.length<2) return res.status(400).json({error:'Enter at least two characters.'});
+  try { const result=await query(`SELECT id,display_name,username,avatar_url,country_code FROM users
+    WHERE display_name ILIKE $1 OR username ILIKE $1 ORDER BY display_name LIMIT 20`,['%'+term+'%']);
+    res.json({players:result.rows});
+  } catch { res.status(503).json({error:'Player search is temporarily unavailable.'}); }
+});
 app.get('/api/players/:id', async (req, res) => {
   const id=String(req.params.id||'');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({error:'A valid player ID is required.'});
@@ -85,14 +93,7 @@ app.get('/api/players/:id', async (req, res) => {
     res.json({player:player.rows[0],ratings:ratings.rows,recentGames:recent.rows});
   } catch { res.status(503).json({error:'Player profile is temporarily unavailable.'}); }
 });
-app.get('/api/players/search', async (req,res)=>{
-  const term=String(req.query.q||'').trim().replace(/[\\%_]/g,'').slice(0,32);
-  if(term.length<2) return res.status(400).json({error:'Enter at least two characters.'});
-  try { const result=await query(`SELECT id,display_name,username,avatar_url,country_code FROM users
-    WHERE display_name ILIKE $1 OR username ILIKE $1 ORDER BY display_name LIMIT 20`,['%'+term+'%']);
-    res.json({players:result.rows});
-  } catch { res.status(503).json({error:'Player search is temporarily unavailable.'}); }
-});
+
 app.get('/api/games', requireAuth, async (req, res) => {
   try {
     const result = await query(
