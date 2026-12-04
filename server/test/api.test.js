@@ -41,3 +41,17 @@ test('readiness reports missing database configuration', async () => {
   });
   if (previous !== undefined) process.env.DATABASE_URL = previous;
 });
+
+test('player search requires a useful search term', async () => {
+  await withServer(async base => {
+    const response = await fetch(base + '/api/players/search?q=a');
+    assert.equal(response.status, 400);
+  });
+});
+
+test('public player profile validates its identifier', async () => {
+  await withServer(async base => {
+    const response = await fetch(base + '/api/players/not-a-uuid');
+    assert.equal(response.status, 400);
+  });
+});
