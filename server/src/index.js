@@ -83,6 +83,44 @@ app.get('/api/games', requireAuth, async (req, res) => {
   } catch { res.status(503).json({ error: 'Match history is temporarily unavailable.' }); }
 });
 
+app.post('/api/tournaments/:id/join', requireAuth, async (req, res) => {
+  const tournamentId = String(req.params.id || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tournamentId)) {
+    return res.status(400).json({ error: 'A valid tournament ID is required.' });
+  }
+  try {
+    const result = await query(
+      `INSERT INTO tournament_entries (tournament_id, user_id)
+       SELECT id, $2 FROM tournaments
+       WHERE id = $1 AND status = 'registration'
+       ON CONFLICT (tournament_id, user_id) DO NOTHING
+       RETURNING tournament_id, user_id, registered_at`,
+      [tournamentId, req.auth.sub]
+    );
+    if (result.rowCount) return res.status(201).json({ joined: true, entry: result.rows[0] });
+    const tournament = await query('SELECT status FROM tournaments WHERE id = $1', [tournamentId]);
+    if (!tournament.rowCount) return res.status(404).json({ error: 'Tournament not found.' });
+    if (tournament.rows[0].status !== 'registration') return res.status(409).json({ error: 'Registration is not open for this tournament.' });
+    return res.status(409).json({ error: 'You are already registered for this tournament.' });
+  } catch { return res.status(503).json({ error: 'Tournament registration is temporarily unavailable.' }); }
+});
+
+app.get('/api/schools/leaderboard', async (_req, res) => {
+  try {
+    const result = await query(
+      `SELECT s.id, s.name, s.region, COUNT(DISTINCT sm.user_id)::int AS members,
+       COALESCE(ROUND(AVG(r.rating))::int, 0) AS average_rating,
+       COUNT(DISTINCT g.id)::int AS recorded_games
+       FROM schools s
+       LEFT JOIN school_members sm ON sm.school_id = s.id
+       LEFT JOIN player_ratings r ON r.user_id = sm.user_id AND r.time_control = 'rapid'
+       LEFT JOIN games g ON g.white_player = sm.user_id OR g.black_player = sm.user_id
+       GROUP BY s.id ORDER BY average_rating DESC, members DESC LIMIT 50`
+    );
+    res.json({ schools: result.rows });
+  } catch { res.status(503).json({ error: 'School standings are not available until the database is connected.' }); }
+});
+
 app.get('/api/tournaments', async (_req, res) => {
   try {
     const result = await query(
