@@ -1,8 +1,8 @@
 {
   "name": "akwaaba-chess-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Akwaaba Chess HTTP and real-time game server",
+  "description": "Akwaaba Chess API and real-time game server",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -14,6 +14,11 @@
     "chess.js": "^1.4.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "google-auth-library": "^9.15.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
     "socket.io": "^4.8.1"
   }
 }
