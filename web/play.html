@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171717">
+<title>Play Chess — Akwaaba Chess</title><link rel="icon" href="assets/akwaaba-chess-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="play.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" defer></script><script src="play.js" defer></script>
+</head>
+<body>
+<header><a class="brand" href="index.html"><img src="assets/akwaaba-chess-mark.svg" alt=""><span><b>AKWAABA</b><small>CHESS</small></span></a><a class="back" href="index.html">← Back to home</a></header>
+<main><section class="intro"><p class="eyebrow">PRACTICE BOARD</p><h1>Make your move.</h1><p>A two-player chess game on one device. No account needed.</p></section>
+<div class="game-layout"><section class="board-wrap"><div class="player-label"><span class="avatar">B</span><span><b>Black</b><small>Local player</small></span><span id="black-clock">—</span></div><div id="board" class="board" aria-label="Chess board"></div><div class="player-label"><span class="avatar white">W</span><span><b>White</b><small>Local player</small></span><span id="white-clock">—</span></div></section>
+<aside class="panel"><div class="status"><span class="live-dot"></span><b id="status">White to move</b></div><p class="hint">Select one of your pieces, then choose a highlighted square.</p><div class="controls"><button id="new-game" class="primary">New game</button><button id="undo">Undo move</button><button id="flip">Flip board</button></div><div class="moves-title">MOVE HISTORY</div><div id="moves" class="moves">Moves will appear here.</div><div class="note">Local play only. Online matches and player accounts will be added with the multiplayer service.</div></aside></div></main>
+<script>document.addEventListener('DOMContentLoaded',()=>{if(typeof Chess==='undefined'){document.getElementById('status').textContent='Could not load chess rules. Check your connection.';}});</script>
+</body></html>
