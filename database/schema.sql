@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique_idx ON users (LOWER(email)) WHERE email IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique_idx ON users (google_sub) WHERE google_sub IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique_idx ON users (google_sub);
 
 CREATE TABLE IF NOT EXISTS player_ratings (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS player_ratings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, time_control)
 );
+
+ALTER TABLE player_ratings ADD COLUMN IF NOT EXISTS wins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_ratings ADD COLUMN IF NOT EXISTS draws INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_ratings ADD COLUMN IF NOT EXISTS losses INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS schools (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
