@@ -172,13 +172,49 @@ function safeName(value) {
 function createRoom(socket, name) {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
-  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now() };
+  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', persistenceStarted: false };
   room.players.set(socket.id, { name: safeName(name), color: 'w' });
   rooms.set(code, room);
   socket.join(code);
   return room;
 }
 function sendState(room) { io.to(room.code).emit('game_state', snapshot(room)); }
+
+async function persistRoomStart(room) {
+  if (room.persistenceStarted || room.players.size !== 2) return;
+  room.persistenceStarted = true;
+  const white = [...room.players.values()].find(player => player.color === 'w');
+  const black = [...room.players.values()].find(player => player.color === 'b');
+  try {
+    const result = await query(
+      `INSERT INTO games (white_player, black_player, time_control)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [white.playerId, black.playerId, room.timeControl]
+    );
+    room.gameId = result.rows[0].id;
+  } catch (error) {
+    room.persistenceStarted = false;
+    console.error('Could not persist game start:', error.message);
+  }
+}
+
+async function persistRoomFinish(room) {
+  if (!room.gameId || !room.game.isGameOver() || room.persistenceFinished) return;
+  room.persistenceFinished = true;
+  const result = room.game.isCheckmate()
+    ? (room.game.turn() === 'w' ? '0-1' : '1-0')
+    : '1/2-1/2';
+  try {
+    await query(
+      `UPDATE games SET result = $1, pgn = $2, final_fen = $3, finished_at = NOW()
+       WHERE id = $4 AND finished_at IS NULL`,
+      [result, room.game.pgn(), room.game.fen(), room.gameId]
+    );
+  } catch (error) {
+    room.persistenceFinished = false;
+    console.error('Could not persist completed game:', error.message);
+  }
+}
 
 io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
@@ -187,7 +223,7 @@ io.on('connection', socket => {
     const room = createRoom(socket, socket.data.playerName);
     reply({ ok: true, room: snapshot(room), color: 'w' });
   });
-  socket.on('join_game', (payload = {}, reply = () => {}) => {
+  socket.on('join_game', async (payload = {}, reply = () => {}) => {
     const code = String(payload.code || '').trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) return reply({ ok: false, error: 'Game not found.' });
@@ -198,7 +234,7 @@ io.on('connection', socket => {
     sendState(room);
     reply({ ok: true, room: snapshot(room), color });
   });
-  socket.on('find_match', (payload = {}, reply = () => {}) => {
+  socket.on('find_match', async (payload = {}, reply = () => {}) => {
     const waitingIndex = queue.findIndex(item => item.socketId !== socket.id && io.sockets.sockets.has(item.socketId));
     if (waitingIndex < 0) {
       if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: socket.data.playerName });
