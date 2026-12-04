@@ -273,7 +273,7 @@ io.on('connection', socket => {
     sendState(room);
     reply({ ok: true, room: snapshot(room), color: player.color });
   });
-  socket.on('make_move', (payload = {}, reply = () => {}) => {
+  socket.on('make_move', async (payload = {}, reply = () => {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room || !room.players.has(socket.id)) return reply({ ok: false, error: 'You are not a player in this game.' });
     const player = room.players.get(socket.id);
