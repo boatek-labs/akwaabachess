@@ -1,0 +1,36 @@
+name: Web checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'scripts/check-web.js'
+      - '.github/workflows/web.yml'
+      - 'vercel.json'
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'scripts/check-web.js'
+      - '.github/workflows/web.yml'
+      - 'vercel.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  static-site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate static site files and local assets
+        run: node scripts/check-web.js
