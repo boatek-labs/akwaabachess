@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://akwaaba-chess.vercel.app/sitemap.xml
