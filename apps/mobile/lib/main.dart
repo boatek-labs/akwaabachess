@@ -66,11 +66,11 @@ class _ChessHomePageState extends State<ChessHomePage> {
   }
 
   String get status {
-    if (game.in_checkmate) return 'Checkmate — ${game.turn == rules.WHITE ? 'Black' : 'White'} wins';
+    if (game.in_checkmate) return 'Checkmate — ${game.turn == rules.Color.WHITE ? 'Black' : 'White'} wins';
     if (game.in_stalemate) return 'Draw by stalemate';
     if (game.in_draw) return 'Game drawn';
-    if (game.in_check) return '${game.turn == rules.WHITE ? 'White' : 'Black'} is in check';
-    return '${game.turn == 'w' ? 'White' : 'Black'} to move';
+    if (game.in_check) return '${game.turn == rules.Color.WHITE ? 'White' : 'Black'} is in check';
+    return '${game.turn == rules.Color.WHITE ? 'White' : 'Black'} to move';
   }
 
   void tapSquare(int row, int col) {
@@ -95,8 +95,8 @@ class _ChessHomePageState extends State<ChessHomePage> {
       return;
     }
 
-    if (current.isNotEmpty && ((game.turn == 'w' && current == current.toUpperCase()) ||
-        (game.turn == 'b' && current == current.toLowerCase()))) {
+    if (current.isNotEmpty && ((game.turn == rules.Color.WHITE && current == current.toUpperCase()) ||
+        (game.turn == rules.Color.BLACK && current == current.toLowerCase()))) {
       final legal = game.moves({'square': square, 'verbose': true});
       setState(() {
         selected = square;
