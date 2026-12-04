@@ -6,20 +6,21 @@ const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
 
 const app = express();
-app.use(cors({ origin: process.env.ALLOWED_ORIGINS?.split(',') || '*' }));
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'akwaaba-chess', timestamp: new Date().toISOString() }));
 
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: process.env.ALLOWED_ORIGINS?.split(',') || '*', methods: ['GET', 'POST'] },
+  cors: { origin: allowedOrigins, methods: ['GET', 'POST'] },
   pingInterval: 25000,
   pingTimeout: 20000,
 });
 
 const rooms = new Map();
 const queue = [];
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000', 'http://localhost:5500'];
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
 const snapshot = room => ({
   code: room.code,
@@ -108,9 +109,8 @@ io.on('connection', socket => {
   });
 
   socket.on('disconnect', () => {
-    for (const index of queue.map(item => item.socketId).indexOf(socket.id) >= 0 ? [queue.findIndex(item => item.socketId === socket.id)] : []) {
-      if (index >= 0) queue.splice(index, 1);
-    }
+    const queueIndex = queue.findIndex(item => item.socketId === socket.id);
+    if (queueIndex >= 0) queue.splice(queueIndex, 1);
     for (const [code, room] of rooms) {
       if (room.players.delete(socket.id)) {
         if (room.players.size === 0) rooms.delete(code);
