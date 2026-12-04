@@ -286,6 +286,36 @@ io.on('connection', socket => {
       reply({ ok: true, move, room: snapshot(room) });
     } catch { reply({ ok: false, error: 'Invalid or illegal move.' }); }
   });
+  socket.on('offer_draw', (payload = {}, reply = () => {}) => {
+    const room = rooms.get(String(payload.code || '').toUpperCase());
+    if (!room || !room.players.has(socket.id) || room.game.isGameOver()) return reply({ ok: false, error: 'This game is not available.' });
+    room.drawOffer = socket.id;
+    socket.to(room.code).emit('draw_offered', { by: room.players.get(socket.id).name });
+    sendState(room); reply({ ok: true });
+  });
+  socket.on('respond_draw', async (payload = {}, reply = () => {}) => {
+    const room = rooms.get(String(payload.code || '').toUpperCase());
+    if (!room || !room.drawOffer || room.drawOffer === socket.id || !room.players.has(socket.id)) return reply({ ok: false, error: 'There is no draw offer to respond to.' });
+    if (payload.accept === true) {
+      room.gameResult = '1/2-1/2'; room.gameOverReason = 'agreement';
+      if (room.gameId) { try { await query("UPDATE games SET result='1/2-1/2', pgn=$1, final_fen=$2, finished_at=NOW() WHERE id=$3 AND finished_at IS NULL", [room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save agreed draw:', error.message); } }
+      room.drawOffer = null; sendState(room); io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'draw_agreed' });
+    } else { room.drawOffer = null; sendState(room); io.to(room.code).emit('draw_declined'); }
+    reply({ ok: true });
+  });
+  socket.on('resign', async (payload = {}, reply = () => {}) => {
+    const room = rooms.get(String(payload.code || '').toUpperCase());
+    if (!room || !room.players.has(socket.id) || room.game.isGameOver()) return reply({ ok: false, error: 'This game is not available.' });
+    const color = room.players.get(socket.id).color;
+    room.gameResult = color === 'w' ? '0-1' : '1-0'; room.gameOverReason = 'resignation';
+    if (room.gameId) { try { await query('UPDATE games SET result=$1, pgn=$2, final_fen=$3, finished_at=NOW() WHERE id=$4 AND finished_at IS NULL', [room.gameResult, room.game.pgn(), room.game.fen(), room.gameId]); } catch (error) { console.error('Could not save resignation:', error.message); } }
+    sendState(room); io.to(room.code).emit('game_finished', { result: room.gameResult, reason: 'resignation' }); reply({ ok: true });
+  });
+  socket.on('cancel_matchmaking', reply => {
+    const index = queue.findIndex(item => item.socketId === socket.id);
+    if (index >= 0) queue.splice(index, 1);
+    if (typeof reply === 'function') reply({ ok: true });
+  });
   socket.on('leave_game', (payload = {}) => {
     const room = rooms.get(String(payload.code || '').toUpperCase());
     if (!room) return;
