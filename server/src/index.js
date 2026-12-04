@@ -69,6 +69,30 @@ app.get('/api/leaderboard', async (req, res) => {
   } catch { res.status(503).json({ error: 'Rankings are not available until the database is connected.' }); }
 });
 
+app.get('/api/players/:id', async (req, res) => {
+  const id=String(req.params.id||'');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({error:'A valid player ID is required.'});
+  try {
+    const player=await query('SELECT id,display_name,username,avatar_url,country_code,created_at FROM users WHERE id=$1',[id]);
+    if(!player.rowCount) return res.status(404).json({error:'Player not found.'});
+    const ratings=await query('SELECT time_control,rating,games_played,wins,draws,losses FROM player_ratings WHERE user_id=$1 ORDER BY time_control',[id]);
+    const recent=await query(`SELECT g.id,g.result,g.time_control,g.started_at,g.finished_at,
+      CASE WHEN g.white_player=$1 THEN 'white' ELSE 'black' END AS player_color,
+      opponent.display_name AS opponent_name, opponent.id AS opponent_id
+      FROM games g LEFT JOIN users opponent ON opponent.id=CASE WHEN g.white_player=$1 THEN g.black_player ELSE g.white_player END
+      WHERE (g.white_player=$1 OR g.black_player=$1) AND g.finished_at IS NOT NULL
+      ORDER BY g.finished_at DESC LIMIT 10`,[id]);
+    res.json({player:player.rows[0],ratings:ratings.rows,recentGames:recent.rows});
+  } catch { res.status(503).json({error:'Player profile is temporarily unavailable.'}); }
+});
+app.get('/api/players/search', async (req,res)=>{
+  const term=String(req.query.q||'').trim().replace(/[\\%_]/g,'').slice(0,32);
+  if(term.length<2) return res.status(400).json({error:'Enter at least two characters.'});
+  try { const result=await query(`SELECT id,display_name,username,avatar_url,country_code FROM users
+    WHERE display_name ILIKE $1 OR username ILIKE $1 ORDER BY display_name LIMIT 20`,['%'+term+'%']);
+    res.json({players:result.rows});
+  } catch { res.status(503).json({error:'Player search is temporarily unavailable.'}); }
+});
 app.get('/api/games', requireAuth, async (req, res) => {
   try {
     const result = await query(
