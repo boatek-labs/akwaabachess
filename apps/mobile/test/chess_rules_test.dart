@@ -13,7 +13,7 @@ void main() {
       game.move('e4');
       game.move('e5');
       expect(game.turn, Color.WHITE);
-      expect(game.san_moves(), ['e4', 'e5']);
+      expect(game.pgn(), contains('1. e4 e5'));
     });
 
     test('rejects an illegal move', () {
