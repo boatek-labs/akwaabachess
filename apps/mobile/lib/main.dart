@@ -1,4 +1,6 @@
 import 'package:chess/chess.dart' as rules;
+// Flutter's Material library remains the supported Flutter UI entry point.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 void main() => runApp(const AkwaabaChessApp());
