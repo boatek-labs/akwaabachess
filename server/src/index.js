@@ -166,7 +166,7 @@ const snapshot = room => ({
   turn: room.game.turn(),
   pgn: room.game.pgn(),
   status: room.game.isGameOver() ? (room.game.isCheckmate() ? 'checkmate' : 'draw') : (room.gameResult ? 'finished' : 'playing'),
-  clocks: room.clocks,
+  clocks: room.clocks ? { w: Math.max(0, room.clocks.w - (room.activeClock === 'w' ? Date.now() - room.clockStartedAt : 0)), b: Math.max(0, room.clocks.b - (room.activeClock === 'b' ? Date.now() - room.clockStartedAt : 0)) } : null,
   players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),
 });
 
@@ -267,13 +267,15 @@ io.on('connection', socket => {
   socket.on('find_match', async (payload = {}, reply = () => {}) => {
     const waitingIndex = queue.findIndex(item => item.socketId !== socket.id && io.sockets.sockets.has(item.socketId));
     if (waitingIndex < 0) {
-      if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: socket.data.playerName });
+      if (!queue.some(item => item.socketId === socket.id)) queue.push({ socketId: socket.id, name: socket.data.playerName, timeControl: ['bullet','blitz','rapid','classical'].includes(String(payload.timeControl)) ? String(payload.timeControl) : 'rapid' });
       return reply({ ok: true, waiting: true });
     }
     const waiting = queue.splice(waitingIndex, 1)[0];
     const opponent = io.sockets.sockets.get(waiting.socketId);
     if (!opponent) return reply({ ok: false, error: 'Opponent disconnected. Try again.' });
     const room = createRoom(opponent, waiting.name);
+    room.timeControl = waiting.timeControl || 'rapid';
+    room.clocks = { w: CONTROL_MS[room.timeControl], b: CONTROL_MS[room.timeControl] };
     room.players.set(socket.id, { name: socket.data.playerName, color: 'b', playerId: socket.data.playerId, connected: true });
     socket.join(room.code);
     await persistRoomStart(room);
