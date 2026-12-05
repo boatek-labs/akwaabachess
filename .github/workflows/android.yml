@@ -61,7 +61,8 @@ jobs:
 
       # Keep signing after code checks so an invalid/missing release key never
       # hides Dart analysis or test failures.
-      - name: Configure release signing
+      - name: Configure release signing when secrets are valid
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -71,27 +72,37 @@ jobs:
           set -euo pipefail
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
+              echo "::warning::Missing GitHub Actions secret: $name. Building a testing APK with the generated debug key."
+              echo "release_ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
           done
           python3 - <<'PY'
           import base64, os, re
           from pathlib import Path
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
-          # Remove only known terminal prompt/line-wrap artifacts; never discard
-          # arbitrary characters because that can silently corrupt a keystore.
-          raw = re.sub(r"\s*~\s*\$\s*$", "", raw).strip()
-          raw = re.sub(r"\s+", "", raw)
+          raw = re.sub(r"\\s*~\\s*\\$\\s*$", "", raw).strip()
+          raw = re.sub(r"\\s+", "", raw)
           try:
               decoded = base64.b64decode(raw, validate=True)
-          except Exception as exc:
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 is not valid Base64. Copy only the clean Base64 file contents, without the shell prompt.") from exc
-          if not decoded.startswith(b"\xfe\xed\xfe\xed"):
-              raise SystemExit("Decoded file does not have the JKS header. Check the Base64 secret.")
+          except Exception:
+              print("::warning::ANDROID_KEYSTORE_BASE64 is invalid. Building a testing APK with the generated debug key.")
+              raise SystemExit(10)
+          if not decoded.startswith(b"\\xfe\\xed\\xfe\\xed"):
+              print("::warning::The secret is not a JKS file. Building a testing APK with the generated debug key.")
+              raise SystemExit(10)
           Path("android/app/akwaaba-release.jks").write_bytes(decoded)
           PY
-          keytool -list -keystore android/app/akwaaba-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          result=$?
+          if [ "$result" -eq 10 ]; then
+            echo "release_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keytool -list -keystore android/app/akwaaba-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null || {
+            echo "::warning::Keystore password or alias verification failed. Building a testing APK with the generated debug key."
+            echo "release_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
@@ -117,8 +128,9 @@ jobs:
           source = source.replace(debug_line, 'signingConfig = signingConfigs.getByName("release")', 1)
           p.write_text(source)
           PY
+          echo "release_ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build signed release APK
+      - name: Build release APK (production-signed or debug-signed preview)
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -133,7 +145,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: akwaaba-chess-android-signed-${{ github.sha }}
+          name: akwaaba-chess-android-${{ steps.signing.outputs.release_ready == 'true' && 'production-signed' || 'testing-preview' }}-${{ github.sha }}
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
