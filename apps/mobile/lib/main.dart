@@ -1,4 +1,7 @@
 import 'package:chess/chess.dart' as rules;
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'local_profile_page.dart';
 import 'online_chess_page.dart';
 import 'feature_hub_page.dart';
 // Flutter's Material library remains the supported Flutter UI entry point.
@@ -48,6 +51,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
   bool flipped = false;
   bool vsComputer = false;
   bool computerThinking = false;
+  bool _recordedCurrentGame = false;
   final List<String> moveLog = [];
 
   static const symbols = {
@@ -117,6 +121,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
         // An invalid move is simply ignored; the engine remains authoritative.
       }
       setState(() { selected = null; targets = []; });
+      if (game.game_over) await _saveOfflineResult();
       if (vsComputer && !game.game_over && game.turn == rules.Color.BLACK) {
         await _playComputerMove();
       }
@@ -141,6 +146,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
         targets = [];
         moveLog.clear();
         computerThinking = false;
+        _recordedCurrentGame = false;
       });
 
   double _evaluate(rules.Chess position) {
@@ -203,7 +209,31 @@ class _ChessHomePageState extends State<ChessHomePage> {
         moveLog.add(san);
       }
     }
+    if (game.game_over) await _saveOfflineResult();
     if (mounted) setState(() => computerThinking = false);
+  }
+
+  Future<void> _saveOfflineResult() async {
+    if (_recordedCurrentGame) return;
+    _recordedCurrentGame = true;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('local_match_history') ?? '[]';
+    List<Map<String,dynamic>> history;
+    try { history = List<Map<String,dynamic>>.from((jsonDecode(raw) as List).map((e)=>Map<String,dynamic>.from(e))); }
+    catch (_) { history = []; }
+    String result = 'draw';
+    if (game.in_checkmate) {
+      final whiteWon = game.turn == rules.Color.BLACK;
+      result = vsComputer ? (whiteWon ? 'win' : 'loss') : 'completed';
+    }
+    history.insert(0, {
+      'title': vsComputer ? 'Vs Computer' : 'Local two-player',
+      'result': result,
+      'date': DateTime.now().toLocal().toString().split('.').first,
+      'pgn': game.pgn,
+    });
+    if (history.length > 100) history = history.take(100).toList();
+    await prefs.setString('local_match_history', jsonEncode(history));
   }
 
   void undoMove() {
@@ -324,6 +354,12 @@ class _ChessHomePageState extends State<ChessHomePage> {
                     style: OutlinedButton.styleFrom(foregroundColor: ink, side: const BorderSide(color: gold), padding: const EdgeInsets.symmetric(vertical: 13)),
                   )),
                   const SizedBox(height: 8),
+                  SizedBox(width: double.infinity, child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalProfilePage())),
+                    icon: const Icon(Icons.person_outline), label: const Text('My profile · Match history'),
+                    style: TextButton.styleFrom(foregroundColor: red, padding: const EdgeInsets.symmetric(vertical: 12)),
+                  )),
+                  const SizedBox(height: 4),
                   SizedBox(width: double.infinity, child: TextButton.icon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FeatureHubPage())),
                     icon: const Icon(Icons.explore_outlined), label: const Text('Academy · Puzzles · Competitions'),
