@@ -174,7 +174,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
     final maximizing = position.turn == rules.Color.WHITE;
     var best = maximizing ? -double.infinity : double.infinity;
     for (final move in moves) {
-      final next = rules.Chess(position.fen);
+      final next = (rules.Chess()..load(position.fen));
       next.move({'from': move['from'], 'to': move['to'], if (move['promotion'] != null) 'promotion': move['promotion']});
       final score = _search(next, depth - 1, alpha, beta);
       if (maximizing) {
@@ -198,7 +198,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
       Map? bestMove;
       var bestScore = double.infinity;
       for (final move in moves) {
-        final next = rules.Chess(game.fen);
+        final next = (rules.Chess()..load(game.fen));
         next.move({'from': move['from'], 'to': move['to'], if (move['promotion'] != null) 'promotion': move['promotion']});
         final score = _search(next, 2, -double.infinity, double.infinity);
         if (score < bestScore) { bestScore = score; bestMove = move; }
