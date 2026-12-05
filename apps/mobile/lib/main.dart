@@ -46,6 +46,8 @@ class _ChessHomePageState extends State<ChessHomePage> {
   String? selected;
   List<String> targets = [];
   bool flipped = false;
+  bool vsComputer = false;
+  bool computerThinking = false;
   final List<String> moveLog = [];
 
   static const symbols = {
@@ -115,6 +117,9 @@ class _ChessHomePageState extends State<ChessHomePage> {
         // An invalid move is simply ignored; the engine remains authoritative.
       }
       setState(() { selected = null; targets = []; });
+      if (vsComputer && !game.game_over && game.turn == rules.Color.BLACK) {
+        await _playComputerMove();
+      }
       return;
     }
 
@@ -135,7 +140,71 @@ class _ChessHomePageState extends State<ChessHomePage> {
         selected = null;
         targets = [];
         moveLog.clear();
+        computerThinking = false;
       });
+
+  double _evaluate(rules.Chess position) {
+    const values = {'p': 100, 'n': 320, 'b': 330, 'r': 500, 'q': 900, 'k': 20000};
+    var score = 0.0;
+    final rows = position.fen.split(' ').first.split('/');
+    for (var r = 0; r < rows.length; r++) {
+      for (final ch in rows[r].split('')) {
+        final empty = int.tryParse(ch);
+        if (empty != null) continue;
+        final value = (values[ch.toLowerCase()] ?? 0).toDouble();
+        score += ch == ch.toUpperCase() ? value : -value;
+      }
+    }
+    if (position.in_checkmate) {
+      return position.turn == rules.Color.WHITE ? -100000 : 100000;
+    }
+    return score;
+  }
+
+  double _search(rules.Chess position, int depth, double alpha, double beta) {
+    if (depth == 0 || position.game_over) return _evaluate(position);
+    final moves = position.moves({'verbose': true}).cast<Map>();
+    if (moves.isEmpty) return _evaluate(position);
+    final maximizing = position.turn == rules.Color.WHITE;
+    var best = maximizing ? -double.infinity : double.infinity;
+    for (final move in moves) {
+      final next = rules.Chess(position.fen);
+      next.move({'from': move['from'], 'to': move['to'], if (move['promotion'] != null) 'promotion': move['promotion']});
+      final score = _search(next, depth - 1, alpha, beta);
+      if (maximizing) {
+        if (score > best) best = score;
+        if (best > alpha) alpha = best;
+      } else {
+        if (score < best) best = score;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+
+  Future<void> _playComputerMove() async {
+    if (!vsComputer || game.game_over || game.turn != rules.Color.BLACK) return;
+    setState(() => computerThinking = true);
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    final moves = game.moves({'verbose': true}).cast<Map>();
+    if (moves.isNotEmpty) {
+      Map? bestMove;
+      var bestScore = double.infinity;
+      for (final move in moves) {
+        final next = rules.Chess(game.fen);
+        next.move({'from': move['from'], 'to': move['to'], if (move['promotion'] != null) 'promotion': move['promotion']});
+        final score = _search(next, 2, -double.infinity, double.infinity);
+        if (score < bestScore) { bestScore = score; bestMove = move; }
+      }
+      if (bestMove != null && mounted) {
+        final san = bestMove['san']?.toString() ?? '${bestMove['from']}-${bestMove['to']}';
+        game.move({'from': bestMove['from'], 'to': bestMove['to'], if (bestMove['promotion'] != null) 'promotion': bestMove['promotion']});
+        moveLog.add(san);
+      }
+    }
+    if (mounted) setState(() => computerThinking = false);
+  }
 
   void undoMove() {
     if (moveLog.isEmpty) return;
@@ -170,6 +239,14 @@ class _ChessHomePageState extends State<ChessHomePage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: Column(
                 children: [
+                  Row(children: [
+                    Expanded(child: TextButton.icon(
+                      onPressed: () => setState(() { vsComputer = !vsComputer; resetGame(); }),
+                      icon: Icon(vsComputer ? Icons.smart_toy : Icons.people_outline, size: 16),
+                      label: Text(vsComputer ? 'VS COMPUTER' : 'TWO PLAYERS'),
+                    )),
+                    if (computerThinking) const Text('Computer thinking…', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                  ]),
                   Row(children: [
                     Container(width: 9, height: 9, decoration: const BoxDecoration(color: green, shape: BoxShape.circle)),
                     const SizedBox(width: 9),
