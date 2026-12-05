@@ -2,6 +2,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:chess/chess.dart' as chess;
 import 'player_directory_page.dart';
 import 'tournament_detail_page.dart';
@@ -171,10 +172,11 @@ class PublicTournamentsPage extends StatefulWidget {
  @override State<PublicTournamentsPage> createState()=>_PublicTournamentsPageState();
 }
 class _PublicTournamentsPageState extends State<PublicTournamentsPage>{
- bool _loading=true; String? _error; List<Map<String,dynamic>> _items=[];
+ bool _loading=true; String? _error; List<Map<String,dynamic>> _items=[]; String? _token;
  @override void initState(){super.initState();_load();}
- Future<void> _load() async{try{final r=await http.get(Uri.parse('$_api/api/tournaments')).timeout(const Duration(seconds:12));if(r.statusCode!=200)throw Exception('Tournament listings unavailable');if(mounted)setState(()=>_items=List<Map<String,dynamic>>.from(jsonDecode(r.body)['tournaments']??[]));}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('TOURNAMENTS')),body:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text(_error!)):_items.isEmpty?const Center(child:Text('No published tournaments yet.')):RefreshIndicator(onRefresh:_load,child:ListView.separated(padding:const EdgeInsets.all(18),itemCount:_items.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,i){final t=_items[i];return ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.emoji_events_outlined,color:_gold),title:Text(t['name']?.toString()??'Tournament',style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('${t['format']??'—'} · ${t['time_control']??'rapid'} · ${t['participants']??0} players'),trailing:Text(t['status']?.toString()??''),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>TournamentDetailPage(tournament:t))));})));
+ Future<void> _loadToken() async { _token=await const FlutterSecureStorage().read(key:'akwaaba_session'); }
+ Future<void> _load() async{try{await _loadToken();final r=await http.get(Uri.parse('$_api/api/tournaments')).timeout(const Duration(seconds:12));if(r.statusCode!=200)throw Exception('Tournament listings unavailable');if(mounted)setState(()=>_items=List<Map<String,dynamic>>.from(jsonDecode(r.body)['tournaments']??[]));}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('TOURNAMENTS')),body:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text(_error!)):_items.isEmpty?const Center(child:Text('No published tournaments yet.')):RefreshIndicator(onRefresh:_load,child:ListView.separated(padding:const EdgeInsets.all(18),itemCount:_items.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,i){final t=_items[i];return ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.emoji_events_outlined,color:_gold),title:Text(t['name']?.toString()??'Tournament',style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('${t['format']??'—'} · ${t['time_control']??'rapid'} · ${t['participants']??0} players'),trailing:Text(t['status']?.toString()??''),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>TournamentDetailPage(tournament:t,token:_token))));})));
 }
 class SchoolStandingsPage extends StatelessWidget {
  const SchoolStandingsPage({super.key});
