@@ -7,4 +7,4 @@ COPY server/src ./src
 COPY server/scripts ./scripts
 COPY database/migrations /database/migrations
 EXPOSE 3001
-CMD ["npm", "start"]
+CMD ["sh", "-c", "npm run migrate && npm start"]
