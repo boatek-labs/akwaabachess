@@ -196,7 +196,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
         if (_token != null) ...[
           Wrap(spacing:8,children:[
             OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountProfilePage(token:_token!))),icon:const Icon(Icons.person_outline),label:const Text('My profile & history')),
-            OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SocialHubPage(token:_token!))),icon:const Icon(Icons.people_outline),label:const Text('Friends & safety')),
+            OutlinedButton.icon(onPressed:(){_connect();Navigator.push(context,MaterialPageRoute(builder:(_)=>SocialHubPage(token:_token!,socket:_socket!)));},icon:const Icon(Icons.people_outline),label:const Text('Friends & safety')),
             OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SpectatorPage(token:_token!))),icon:const Icon(Icons.visibility_outlined),label:const Text('Watch a game')),
           ]),
           const SizedBox(height:16),
