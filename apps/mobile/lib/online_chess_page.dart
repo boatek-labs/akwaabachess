@@ -6,6 +6,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:chess/chess.dart' as rules;
+import 'social_hub_page.dart';
+import 'spectator_page.dart';
 
 const apiBase = 'https://akwaaba-chess-api.onrender.com';
 const _storage = FlutterSecureStorage();
@@ -155,6 +157,10 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
         const SizedBox(height:6), Text(_message, style: const TextStyle(color:Colors.black54)),
         if (_token == null) const Padding(padding: EdgeInsets.symmetric(vertical:18), child: Text('Online matchmaking and private challenges will unlock when account sign-in is added. You can explore live public rankings below.', style: TextStyle(color:Colors.black54, height:1.5))),
         if (_token != null) ...[
+          Wrap(spacing:8,children:[
+            OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SocialHubPage(token:_token!))),icon:const Icon(Icons.people_outline),label:const Text('Friends & safety')),
+            OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SpectatorPage(token:_token!))),icon:const Icon(Icons.visibility_outlined),label:const Text('Watch a game')),
+          ]),
           const SizedBox(height:16),
           DropdownButtonFormField<String>(initialValue:_timeControl,decoration:const InputDecoration(labelText:'Time control'),items:const [
             DropdownMenuItem(value:'bullet',child:Text('Bullet · 1 minute')),
