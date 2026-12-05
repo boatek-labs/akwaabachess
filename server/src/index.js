@@ -388,6 +388,9 @@ io.on('connection', socket => {
     const room=rooms.get(String(payload.code||'').toUpperCase());
     if(!room||!room.players.has(socket.id)||room.players.size!==2) return reply({ok:false,error:'Voice is only available to players in a live two-player game.'});
     if(payload.enabled===true) voiceOptIns.add(socket.id); else voiceOptIns.delete(socket.id);
+    const peer=[...room.players.keys()].find(id=>id!==socket.id);
+    if(payload.enabled===true && peer && voiceOptIns.has(peer)) io.to(room.code).emit('voice_ready',{ready:true});
+    if(payload.enabled!==true) io.to(room.code).emit('voice_ready',{ready:false});
     reply({ok:true,enabled:voiceOptIns.has(socket.id)});
   });
   socket.on('voice_signal', (payload = {}) => {
