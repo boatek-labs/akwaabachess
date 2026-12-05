@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    name: Analyze, test and build APK
+    name: Analyze, test and build signed APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,6 +50,48 @@ jobs:
           sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
 
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/akwaaba-release.jks
+          keytool -list -keystore android/app/akwaaba-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          source = p.read_text()
+          marker = "    buildTypes {"
+          if marker not in source:
+              raise SystemExit("Could not find buildTypes block in generated build.gradle.kts")
+          signing = """    signingConfigs {
+                  create("release") {
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                      storeFile = file("akwaaba-release.jks")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                  }
+              }
+
+          """
+          if 'create("release")' not in source:
+              source = source.replace(marker, signing + marker, 1)
+          debug_line = 'signingConfig = signingConfigs.getByName("debug")'
+          if debug_line not in source:
+              raise SystemExit("Could not find generated debug signing configuration to replace")
+          source = source.replace(debug_line, 'signingConfig = signingConfigs.getByName("release")', 1)
+          p.write_text(source)
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -59,13 +101,22 @@ jobs:
       - name: Run tests
         run: flutter test --no-pub
 
-      - name: Build release APK
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --no-pub
+
+      - name: Verify APK signing certificate
+        run: |
+          apksigner verify --verbose build/app/outputs/flutter-apk/app-release.apk
+          apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: akwaaba-chess-android-${{ github.sha }}
+          name: akwaaba-chess-android-signed-${{ github.sha }}
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
