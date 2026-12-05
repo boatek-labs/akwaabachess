@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:chess/chess.dart' as chess;
+import 'player_directory_page.dart';
+import 'tournament_detail_page.dart';
 
 const _api = 'https://akwaaba-chess-api.onrender.com';
 const _ink = Color(0xFF171717);
@@ -19,6 +21,7 @@ class FeatureHubPage extends StatelessWidget {
       const SizedBox(height: 6),
       const Text('Learn, solve, compete and follow chess across Ghana.', style: TextStyle(color: Colors.black54)),
       const SizedBox(height: 28),
+      _FeatureLink(icon: Icons.people_alt_outlined, title: 'Find players', detail: 'Search player profiles and recent match records', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlayerDirectoryPage()))),
       _FeatureLink(icon: Icons.school_outlined, title: 'Chess academy', detail: 'Lessons from the rules to tournament strategy', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyPage()))),
       _FeatureLink(icon: Icons.extension_outlined, title: 'Daily puzzles', detail: 'Solve a tactical challenge without internet', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PuzzlePage()))),
       _FeatureLink(icon: Icons.leaderboard_outlined, title: 'Global rankings', detail: 'Live player ratings by time control', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PublicRankingsPage()))),
@@ -129,9 +132,15 @@ class PublicRankingsPage extends StatelessWidget {
  const PublicRankingsPage({super.key});
  @override Widget build(BuildContext context)=>_ApiListPage(title:'PLAYER RANKINGS',path:'/api/leaderboard?timeControl=rapid',keyName:'players',render:(p)=>ListTile(leading:Text('${p['rating']??'—'}',style:const TextStyle(fontWeight:FontWeight.w900,color:_green)),title:Text(p['display_name']?.toString()??'Player'),subtitle:Text('@${p['username']??'player'}'),trailing:Text('${p['games_played']??0} games')));
 }
-class PublicTournamentsPage extends StatelessWidget {
+class PublicTournamentsPage extends StatefulWidget {
  const PublicTournamentsPage({super.key});
- @override Widget build(BuildContext context)=>_ApiListPage(title:'TOURNAMENTS',path:'/api/tournaments',keyName:'tournaments',render:(t)=>ListTile(leading:const Icon(Icons.emoji_events_outlined,color:_gold),title:Text(t['name']?.toString()??'Tournament'),subtitle:Text('${t['format']??'—'} · ${t['time_control']??'rapid'} · ${t['participants']??0} players'),trailing:Text(t['status']?.toString()??'')));
+ @override State<PublicTournamentsPage> createState()=>_PublicTournamentsPageState();
+}
+class _PublicTournamentsPageState extends State<PublicTournamentsPage>{
+ bool _loading=true; String? _error; List<Map<String,dynamic>> _items=[];
+ @override void initState(){super.initState();_load();}
+ Future<void> _load() async{try{final r=await http.get(Uri.parse('$_api/api/tournaments')).timeout(const Duration(seconds:12));if(r.statusCode!=200)throw Exception('Tournament listings unavailable');if(mounted)setState(()=>_items=List<Map<String,dynamic>>.from(jsonDecode(r.body)['tournaments']??[]));}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('TOURNAMENTS')),body:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text(_error!)):_items.isEmpty?const Center(child:Text('No published tournaments yet.')):RefreshIndicator(onRefresh:_load,child:ListView.separated(padding:const EdgeInsets.all(18),itemCount:_items.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,i){final t=_items[i];return ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.emoji_events_outlined,color:_gold),title:Text(t['name']?.toString()??'Tournament',style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('${t['format']??'—'} · ${t['time_control']??'rapid'} · ${t['participants']??0} players'),trailing:Text(t['status']?.toString()??''),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>TournamentDetailPage(tournament:t))));})));
 }
 class SchoolStandingsPage extends StatelessWidget {
  const SchoolStandingsPage({super.key});
