@@ -121,11 +121,11 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     if(_voiceRequested){
       _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':false});
       await _voice?.stop();_voice=null;
-      if(mounted)setState(()=>{_voiceRequested=false,_voiceReady=false,_voiceMuted=false});
+      if(mounted)setState(() { _voiceRequested=false; _voiceReady=false; _voiceMuted=false; });
       return;
     }
     _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':true},ack:(d){
-      if(d is Map && d['ok']==true){if(mounted)setState(()=>{_voiceRequested=true,_message='Voice consent enabled. Waiting for your opponent.'});}
+      if(d is Map && d['ok']==true){if(mounted)setState(() { _voiceRequested=true; _message='Voice consent enabled. Waiting for your opponent.'; });}
       else if(mounted)setState(()=>_message=d is Map?(d['error']??'Voice could not start').toString():'Voice could not start.');
     });
   }
