@@ -17,4 +17,10 @@ function getPool() {
 }
 async function query(text, params) { return getPool().query(text, params); }
 async function checkDatabase() { await query('SELECT 1'); return true; }
-module.exports = { query, checkDatabase };
+async function withTransaction(work) {
+  const client = await getPool().connect();
+  try { await client.query('BEGIN'); const result = await work(client); await client.query('COMMIT'); return result; }
+  catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+module.exports = { query, checkDatabase, withTransaction };
