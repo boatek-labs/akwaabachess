@@ -7,7 +7,7 @@ const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
-const { query, checkDatabase } = require('./db');
+const { query, checkDatabase, withTransaction } = require('./db');
 const { requireAuth, googleSignIn } = require('./auth');
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:5500')
@@ -196,6 +196,94 @@ app.post('/api/reports', requireAuth, async (req,res) => {
     res.status(201).json({report:result.rows[0]});
   } catch {res.status(503).json({error:'Could not submit report.'});}
 });
+
+const tournamentAdmins = new Set((process.env.TOURNAMENT_ADMIN_IDS || '').split(',').map(v => v.trim()).filter(Boolean));
+function requireTournamentAdmin(req, res, next) {
+  if (!req.auth?.sub || !tournamentAdmins.has(req.auth.sub)) return res.status(403).json({ error: 'Tournament administrator access is required.' });
+  next();
+}
+function makePairings(players, playedPairs, format) {
+  const remaining = [...players];
+  const pairs = [];
+  while (remaining.length > 1) {
+    const first = remaining.shift();
+    let index = remaining.findIndex(p => !playedPairs.has([first.user_id, p.user_id].sort().join(':')));
+    if (index < 0) index = 0;
+    const second = remaining.splice(index, 1)[0];
+    pairs.push([first, second]);
+  }
+  return { pairs, bye: remaining[0] || null };
+}
+app.post('/api/tournaments/:id/admin/start', requireAuth, requireTournamentAdmin, async (req,res) => {
+  const id=req.params.id;
+  if(!validUuid(id)) return res.status(400).json({error:'A valid tournament ID is required.'});
+  try {
+    const result=await withTransaction(async client=>{
+      const tournament=(await client.query("SELECT id,format,status FROM tournaments WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if(!tournament) return {status:404,error:'Tournament not found.'};
+      if(tournament.status!=='registration') return {status:409,error:'Tournament must be open for registration before it can start.'};
+      const players=(await client.query("SELECT user_id,seed,score FROM tournament_entries WHERE tournament_id=$1 ORDER BY seed NULLS LAST,score DESC,registered_at,user_id",[id])).rows;
+      if(players.length<2) return {status:409,error:'At least two registered players are required.'};
+      await client.query("UPDATE tournaments SET status='live' WHERE id=$1",[id]);
+      const {pairs,bye}=makePairings(players,new Set(),tournament.format);
+      for(const [a,b] of pairs) await client.query("INSERT INTO tournament_rounds(tournament_id,round_number,white_player,black_player) VALUES($1,1,$2,$3)",[id,a.user_id,b.user_id]);
+      if(bye){await client.query("INSERT INTO tournament_rounds(tournament_id,round_number,white_player,black_player,result) VALUES($1,1,$2,NULL,'1-0')",[id,bye.user_id]);await client.query("UPDATE tournament_entries SET score=score+1 WHERE tournament_id=$1 AND user_id=$2",[id,bye.user_id]);}
+      return {status:200,round:1,pairings:pairs.length,bye:bye?.user_id||null};
+    });
+    res.status(result.status||200).json(result);
+  } catch(error){console.error('Tournament start failed:',error.message);res.status(503).json({error:'Could not start this tournament.'});}
+});
+app.post('/api/tournaments/:id/admin/results', requireAuth, requireTournamentAdmin, async (req,res) => {
+  const id=req.params.id, roundId=req.body?.roundId, result=req.body?.result;
+  if(!validUuid(id)||!validUuid(roundId)||!['1-0','0-1','1/2-1/2'].includes(result)) return res.status(400).json({error:'Provide a valid pairing and result.'});
+  try {
+    const outcome=await withTransaction(async client=>{
+      const updated=await client.query("UPDATE tournament_rounds SET result=$1 WHERE id=$2 AND tournament_id=$3 AND result='*' AND black_player IS NOT NULL RETURNING white_player,black_player",[result,roundId,id]);
+      if(!updated.rowCount) return false;
+      const {white_player,black_player}=updated.rows[0];
+      if(result==='1-0') await client.query("UPDATE tournament_entries SET score=score+1 WHERE tournament_id=$1 AND user_id=$2",[id,white_player]);
+      else if(result==='0-1') await client.query("UPDATE tournament_entries SET score=score+1 WHERE tournament_id=$1 AND user_id=$2",[id,black_player]);
+      else await client.query("UPDATE tournament_entries SET score=score+0.5 WHERE tournament_id=$1 AND user_id=ANY($2::uuid[])",[id,[white_player,black_player]]);
+      return true;
+    });
+    if(!outcome) return res.status(409).json({error:'Pairing not found or result already recorded.'});
+    res.json({saved:true});
+  } catch(error){console.error('Tournament result failed:',error.message);res.status(503).json({error:'Could not save tournament result.'});}
+});
+app.post('/api/tournaments/:id/admin/next-round', requireAuth, requireTournamentAdmin, async (req,res) => {
+  const id=req.params.id;
+  if(!validUuid(id)) return res.status(400).json({error:'A valid tournament ID is required.'});
+  try {
+    const outcome=await withTransaction(async client=>{
+      const tournament=(await client.query("SELECT id,format,status FROM tournaments WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if(!tournament) return {status:404,error:'Tournament not found.'};
+      if(tournament.status!=='live') return {status:409,error:'Tournament is not live.'};
+      const latest=await client.query("SELECT COALESCE(MAX(round_number),0)::int AS round FROM tournament_rounds WHERE tournament_id=$1",[id]);
+      const current=latest.rows[0].round;
+      const pending=await client.query("SELECT 1 FROM tournament_rounds WHERE tournament_id=$1 AND round_number=$2 AND result='*' LIMIT 1",[id,current]);
+      if(pending.rowCount) return {status:409,error:'Record every result in the current round first.'};
+      let players=(await client.query("SELECT user_id,seed,score FROM tournament_entries WHERE tournament_id=$1 ORDER BY score DESC,seed NULLS LAST,registered_at,user_id",[id])).rows;
+      if(tournament.format==='knockout' && current>0){
+        const winners=await client.query(`SELECT CASE WHEN result='1-0' THEN white_player ELSE black_player END AS user_id
+          FROM tournament_rounds WHERE tournament_id=$1 AND round_number=$2 AND black_player IS NOT NULL
+          UNION ALL SELECT white_player FROM tournament_rounds WHERE tournament_id=$1 AND round_number=$2 AND black_player IS NULL`,[id,current]);
+        const ids=new Set(winners.rows.map(x=>x.user_id));
+        players=players.filter(p=>ids.has(p.user_id));
+        if(players.length<=1){await client.query("UPDATE tournaments SET status='completed' WHERE id=$1",[id]);return {status:200,completed:true};}
+      }
+      const played=await client.query("SELECT white_player,black_player FROM tournament_rounds WHERE tournament_id=$1 AND black_player IS NOT NULL",[id]);
+      const playedPairs=new Set(played.rows.map(p=>[p.white_player,p.black_player].sort().join(':')));
+      const {pairs,bye}=makePairings(players,playedPairs,tournament.format);
+      if(!pairs.length){await client.query("UPDATE tournaments SET status='completed' WHERE id=$1",[id]);return {status:200,completed:true};}
+      const next=current+1;
+      for(const [a,b] of pairs) await client.query("INSERT INTO tournament_rounds(tournament_id,round_number,white_player,black_player) VALUES($1,$2,$3,$4)",[id,next,a.user_id,b.user_id]);
+      if(bye){await client.query("INSERT INTO tournament_rounds(tournament_id,round_number,white_player,black_player,result) VALUES($1,$2,$3,NULL,'1-0')",[id,next,bye.user_id]);await client.query("UPDATE tournament_entries SET score=score+1 WHERE tournament_id=$1 AND user_id=$2",[id,bye.user_id]);}
+      return {status:200,round:next,pairings:pairs.length,bye:bye?.user_id||null};
+    });
+    res.status(outcome.status||200).json(outcome);
+  } catch(error){console.error('Tournament next round failed:',error.message);res.status(503).json({error:'Could not generate the next round.'});}
+});
+
 app.get('/api/tournaments/:id/standings', async (req,res) => {
   if(!validUuid(req.params.id)) return res.status(400).json({error:'A valid tournament ID is required.'});
   try {
