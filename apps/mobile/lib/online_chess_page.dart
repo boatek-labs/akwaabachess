@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 // ignore: deprecated_member_use
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -24,7 +25,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   String? _token, _playerName, _roomCode, _myColor;
   String _message = 'Online account services will be enabled after the app experience is complete.';
   String _timeControl = 'rapid';
-  bool _busy = false, _searching = false, _online = false;
+  bool _searching = false, _online = false;
   io.Socket? _socket;
   final rules.Chess _game = rules.Chess();
   Map<String, dynamic>? _room;
