@@ -249,7 +249,19 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(_playerName ?? 'Play with the world', style: const TextStyle(fontSize:22,fontWeight:FontWeight.w800)),
         const SizedBox(height:6), Text(_message, style: const TextStyle(color:Colors.black54)),
-        if (_token == null) ...[\n          const SizedBox(height: 18),\n          Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [\n            const Text('YOUR NEXT MOVE STARTS HERE', style: TextStyle(color: Color(0xFFE5B72F), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.6)),\n            const SizedBox(height: 10),\n            const Text('One account.\nA world of chess.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.12, fontWeight: FontWeight.w900)),\n            const SizedBox(height: 8),\n            const Text('Save your rating, challenge friends and compete across Ghana.', style: TextStyle(color: Colors.white70, height: 1.45)),\n            const SizedBox(height: 18),\n            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _signingIn ? null : _signInWithGoogle, icon: _signingIn ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.account_circle_outlined), label: Text(_signingIn ? 'Connecting…' : 'Continue with Google'), style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF171717), padding: const EdgeInsets.symmetric(vertical: 15)))),\n          ])),\n          const Padding(padding: EdgeInsets.only(top: 12), child: Text('Google verifies your account. Akwaaba Chess never asks for your Google password.', style: TextStyle(fontSize: 11, color: Colors.black54))),\n        ],
+        if (_token == null) ...[
+          const SizedBox(height: 18),
+          Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('YOUR NEXT MOVE STARTS HERE', style: TextStyle(color: Color(0xFFE5B72F), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
+            const SizedBox(height: 10),
+            const Text('One account.\\nA world of chess.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.12, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('Save your rating, challenge friends and compete across Ghana.', style: TextStyle(color: Colors.white70, height: 1.45)),
+            const SizedBox(height: 18),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _signingIn ? null : _signInWithGoogle, icon: _signingIn ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.account_circle_outlined), label: Text(_signingIn ? 'Connecting…' : 'Continue with Google'), style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF171717), padding: const EdgeInsets.symmetric(vertical: 15)))),
+          ])),
+          const Padding(padding: EdgeInsets.only(top: 12), child: Text('Google verifies your account. Akwaaba Chess never asks for your Google password.', style: TextStyle(fontSize: 11, color: Colors.black54))),
+        ],
         if (_token != null) ...[
           Wrap(spacing:8,children:[
             OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountProfilePage(token:_token!))),icon:const Icon(Icons.person_outline),label:const Text('My profile & history')),
