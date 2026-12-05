@@ -1,4 +1,5 @@
 import 'package:chess/chess.dart' as rules;
+import 'online_chess_page.dart';
 // Flutter's Material library remains the supported Flutter UI entry point.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -223,6 +224,12 @@ class _ChessHomePageState extends State<ChessHomePage> {
                     const SizedBox(width: 10),
                     Expanded(child: _ActionButton(icon: Icons.refresh, label: 'New game', onTap: resetGame, primary: true)),
                   ]),
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnlineChessPage())),
+                    icon: const Icon(Icons.public), label: const Text('Online play · Rankings · Friends'),
+                    style: OutlinedButton.styleFrom(foregroundColor: ink, side: const BorderSide(color: gold), padding: const EdgeInsets.symmetric(vertical: 13)),
+                  )),
                   const SizedBox(height: 14),
                   Container(
                     width: double.infinity,
