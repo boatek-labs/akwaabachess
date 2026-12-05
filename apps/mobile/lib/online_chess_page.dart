@@ -254,7 +254,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
           Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('YOUR NEXT MOVE STARTS HERE', style: TextStyle(color: Color(0xFFE5B72F), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
             const SizedBox(height: 10),
-            const Text('One account.\\nA world of chess.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.12, fontWeight: FontWeight.w900)),
+            const Text('One account.\nA world of chess.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.12, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
             const Text('Save your rating, challenge friends and compete across Ghana.', style: TextStyle(color: Colors.white70, height: 1.45)),
             const SizedBox(height: 18),
