@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -25,7 +26,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   String _timeControl = 'rapid';
   bool _busy = false, _searching = false, _online = false;
   io.Socket? _socket;
-  rules.Chess _game = rules.Chess();
+  final rules.Chess _game = rules.Chess();
   Map<String, dynamic>? _room;
   List<Map<String, dynamic>> _leaders = [];
   Timer? _clockTicker;
@@ -180,7 +181,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
         if (_token == null) Padding(padding: const EdgeInsets.symmetric(vertical:18), child: FilledButton.icon(onPressed:_busy?null:_signIn, icon:const Icon(Icons.account_circle), label:Text(_busy?'Signing in…':'Continue with Google'))),
         if (_token != null) ...[
           const SizedBox(height:16),
-          DropdownButtonFormField<String>(value:_timeControl,decoration:const InputDecoration(labelText:'Time control'),items:const [
+          DropdownButtonFormField<String>(initialValue:_timeControl,decoration:const InputDecoration(labelText:'Time control'),items:const [
             DropdownMenuItem(value:'bullet',child:Text('Bullet · 1 minute')),
             DropdownMenuItem(value:'blitz',child:Text('Blitz · 5 minutes')),
             DropdownMenuItem(value:'rapid',child:Text('Rapid · 10 minutes')),
