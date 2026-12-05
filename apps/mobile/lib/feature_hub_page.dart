@@ -1,4 +1,5 @@
 import 'dart:convert';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:chess/chess.dart' as chess;
@@ -81,7 +82,8 @@ class PuzzlePage extends StatefulWidget {
   State<PuzzlePage> createState() => _PuzzlePageState();
 }
 class _PuzzlePageState extends State<PuzzlePage> {
-  final chess.Chess _game = chess.Chess('7k/8/5KQ1/8/8/8/8/8 w - - 0 1');
+  final chess.Chess _game = chess.Chess();
+  @override void initState(){super.initState();_game.load('7k/8/5KQ1/8/8/8/8/8 w - - 0 1');}
   String? _selected;
   List<String> _targets = [];
   String _feedback = 'White to play. Find the checkmate in one move.';
@@ -106,14 +108,46 @@ class _PuzzlePageState extends State<PuzzlePage> {
   }
   void _reset(){setState((){_game.load('7k/8/5KQ1/8/8/8/8/8 w - - 0 1');_selected=null;_targets=[];_solved=false;_feedback='White to play. Find the checkmate in one move.';});}
   @override
-  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('DAILY PUZZLE')),body:ListView(padding:const EdgeInsets.all(16),children:[
-    const Text('Mate in one',style:TextStyle(fontSize:27,fontWeight:FontWeight.w900)),
-    const SizedBox(height:6),Text(_feedback,style:const TextStyle(color:Colors.black54)),
-    const SizedBox(height:20),
-    AspectRatio(aspectRatio:1,child:Column(children:List.generate(8,(r)=>Expanded(child:Row(children:List.generate(8,(c){final p=_board[r][c],sq='${String.fromCharCode(97+c)}${8-r}';return Expanded(child:GestureDetector(onTap:()=>_tap(r,c),child:Container(color:_selected==sq?_gold:((r+c).isEven?const Color(0xFFECE7D9):const Color(0xFF7C806E)),child:Stack(alignment:Alignment.center,children:[if(_targets.contains(sq))const Icon(Icons.circle,size:10,color:_green),if(p.isNotEmpty)Text(glyph[p]??'',style:TextStyle(fontSize:34,color:p==p.toUpperCase()?Colors.white:_ink))])));})))))),
-    const SizedBox(height:18),if(_solved) const Text('Puzzle completed',style:TextStyle(color:_green,fontWeight:FontWeight.w800)),
-    OutlinedButton.icon(onPressed:_reset,icon:const Icon(Icons.refresh),label:const Text('Try again')),
-  ]));
+  Widget build(BuildContext context) {
+    final cells=_board;
+    return Scaffold(
+      appBar: AppBar(title: const Text('DAILY PUZZLE')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('Mate in one',style:TextStyle(fontSize:27,fontWeight:FontWeight.w900)),
+          const SizedBox(height:6),
+          Text(_feedback,style:const TextStyle(color:Colors.black54)),
+          const SizedBox(height:20),
+          AspectRatio(
+            aspectRatio:1,
+            child:Column(children:List.generate(8,(r)=>Expanded(
+              child:Row(children:List.generate(8,(c){
+                final p=cells[r][c];
+                final sq='${String.fromCharCode(97+c)}${8-r}';
+                final light=(r+c).isEven;
+                return Expanded(
+                  child:GestureDetector(
+                    onTap:()=>_tap(r,c),
+                    child:Container(
+                      color:_selected==sq?_gold:(light?const Color(0xFFECE7D9):const Color(0xFF7C806E)),
+                      child:Stack(alignment:Alignment.center,children:[
+                        if(_targets.contains(sq)) const Icon(Icons.circle,size:10,color:_green),
+                        if(p.isNotEmpty) Text(glyph[p]??'',style:TextStyle(fontSize:34,color:p==p.toUpperCase()?Colors.white:_ink)),
+                      ]),
+                    ),
+                  ),
+                );
+              })),
+            ))),
+          ),
+          const SizedBox(height:18),
+          if(_solved) const Text('Puzzle completed',style:TextStyle(color:_green,fontWeight:FontWeight.w800)),
+          OutlinedButton.icon(onPressed:_reset,icon:const Icon(Icons.refresh),label:const Text('Try again')),
+        ],
+      ),
+    );
+  }
 }
 
 class _ApiListPage extends StatefulWidget {
