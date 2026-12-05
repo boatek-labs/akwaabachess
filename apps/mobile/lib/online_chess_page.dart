@@ -3,13 +3,11 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:chess/chess.dart' as rules;
 
 const apiBase = 'https://akwaaba-chess-api.onrender.com';
-const googleWebClientId = '631381557341-n3mq2hnro3if4d74upvs96sbt44aed1a.apps.googleusercontent.com';
 const _storage = FlutterSecureStorage();
 
 class OnlineChessPage extends StatefulWidget {
@@ -19,10 +17,9 @@ class OnlineChessPage extends StatefulWidget {
 }
 
 class _OnlineChessPageState extends State<OnlineChessPage> {
-  final _google = GoogleSignIn(serverClientId: googleWebClientId, scopes: ['email', 'profile']);
   final _code = TextEditingController();
   String? _token, _playerName, _roomCode, _myColor;
-  String _message = 'Sign in to play online.';
+  String _message = 'Online account services will be enabled after the app experience is complete.';
   String _timeControl = 'rapid';
   bool _busy = false, _searching = false, _online = false;
   io.Socket? _socket;
@@ -39,28 +36,6 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     setState(() { _token = token; _message = 'Session restored. Connect to play.'; });
     await _loadMe();
     await _loadLeaderboard();
-  }
-  Future<void> _signIn() async {
-    setState(() { _busy = true; _message = 'Opening Google sign-in…'; });
-    try {
-      final account = await _google.signIn();
-      if (account == null) { setState(() => _message = 'Sign-in cancelled.'); return; }
-      final auth = await account.authentication;
-      final credential = auth.idToken;
-      if (credential == null) throw Exception('Google did not return an ID token. Check the Android OAuth client configuration.');
-      final response = await http.post(Uri.parse('$apiBase/api/auth/google'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'credential': credential})).timeout(const Duration(seconds: 25));
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode != 200) throw Exception(data['error'] ?? 'Sign-in failed.');
-      _token = data['token'] as String?;
-      if (_token == null) throw Exception('The server did not return a session.');
-      await _storage.write(key: 'akwaaba_session', value: _token);
-      await _loadMe();
-      await _loadLeaderboard();
-      if (mounted) setState(() => _message = 'Welcome to Akwaaba Chess.');
-    } catch (e) { if (mounted) setState(() => _message = e.toString().replaceFirst('Exception: ', '')); }
-    finally { if (mounted) setState(() => _busy = false); }
   }
   Future<void> _loadMe() async {
     if (_token == null) return;
@@ -174,11 +149,11 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     final clocks = Map<String,dynamic>.from(_room?['clocks'] ?? {'w':600000,'b':600000});
     final board = _fenBoard();
     return Scaffold(
-      appBar: AppBar(title: const Text('ONLINE CHESS'), actions: [if (_token != null) IconButton(onPressed: () async { await _storage.delete(key:'akwaaba_session'); await _google.signOut(); _socket?.dispose(); setState(() {_token=null;_online=false;_room=null;_message='Signed out.';}); }, icon: const Icon(Icons.logout))]),
+      appBar: AppBar(title: const Text('ONLINE CHESS'), actions: [if (_token != null) IconButton(onPressed: () async { await _storage.delete(key:'akwaaba_session'); _socket?.dispose(); setState(() {_token=null;_online=false;_room=null;_message='Signed out.';}); }, icon: const Icon(Icons.logout))]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(_playerName ?? 'Play with the world', style: const TextStyle(fontSize:22,fontWeight:FontWeight.w800)),
         const SizedBox(height:6), Text(_message, style: const TextStyle(color:Colors.black54)),
-        if (_token == null) Padding(padding: const EdgeInsets.symmetric(vertical:18), child: FilledButton.icon(onPressed:_busy?null:_signIn, icon:const Icon(Icons.account_circle), label:Text(_busy?'Signing in…':'Continue with Google'))),
+        if (_token == null) const Padding(padding: EdgeInsets.symmetric(vertical:18), child: Text('Online matchmaking and private challenges will unlock when account sign-in is added. You can explore live public rankings below.', style: TextStyle(color:Colors.black54, height:1.5))),
         if (_token != null) ...[
           const SizedBox(height:16),
           DropdownButtonFormField<String>(initialValue:_timeControl,decoration:const InputDecoration(labelText:'Time control'),items:const [
