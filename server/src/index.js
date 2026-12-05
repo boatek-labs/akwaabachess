@@ -272,7 +272,8 @@ io.use((socket, next) => {
 const rooms = new Map();
 const queue = [];
 const reconnectTimers = new Map();
-const voiceOptIns = new Set();\nconst pendingChallenges = new Map();
+const voiceOptIns = new Set();
+const pendingChallenges = new Map();
 const RECONNECT_GRACE_MS = 60_000;
 const CONTROL_MS = { bullet: 60000, blitz: 300000, rapid: 600000, classical: 1800000 };
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
