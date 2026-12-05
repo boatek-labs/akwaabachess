@@ -99,17 +99,21 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     _socket!.on('game_finished', (d) { if (mounted) setState(() => _message = 'Game finished: ${d['result']} · ${d['reason']}'); });
     _socket!.connect();
   }
-  void _emit(String event, Map<String,dynamic> payload, {bool waiting = false}) {
+  Future<void> _emit(String event, Map<String,dynamic> payload, {bool waiting = false}) async {
     _connect();
     if (_token == null) return;
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (_socket?.connected != true) return;
-      _socket!.emitWithAck(event, payload, ack: (data) {
-        final result = Map<String,dynamic>.from(data ?? {});
-        if (result['ok'] != true) { if (mounted) setState(() => _message = result['error']?.toString() ?? 'Action failed.'); return; }
-        if (result['waiting'] == true) { if (mounted) setState(() { _searching = true; _message = 'Searching for an opponent…'; }); return; }
-        if (result['room'] != null) _applyRoom(Map<String,dynamic>.from(result['room']), result['color']);
-      });
+    for (var i = 0; i < 100 && _socket?.connected != true; i++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+    if (_socket?.connected != true) {
+      if (mounted) setState(() => _message = 'Could not connect to the game server. Try again.');
+      return;
+    }
+    _socket!.emitWithAck(event, payload, ack: (data) {
+      final result = Map<String,dynamic>.from(data ?? {});
+      if (result['ok'] != true) { if (mounted) setState(() => _message = result['error']?.toString() ?? 'Action failed.'); return; }
+      if (result['waiting'] == true) { if (mounted) setState(() { _searching = true; _message = 'Searching for an opponent…'; }); return; }
+      if (result['room'] != null) _applyRoom(Map<String,dynamic>.from(result['room']), result['color']);
     });
   }
   void _applyRoom(Map<String,dynamic> room, dynamic color) {
