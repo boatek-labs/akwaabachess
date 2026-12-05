@@ -98,8 +98,8 @@ class _PuzzlePageState extends State<PuzzlePage> {
       setState((){_selected=null;_targets=[];_solved=ok;_feedback=ok?'Correct — checkmate!':'Not quite. Look for a move that checks the king and covers every escape square.';});
       return;
     }
-    if(piece=='Q') { final moves=_game.moves({'square':square,'verbose':true}).cast<Map>(); setState(()=>{_selected=square,_targets=moves.map((m)=>m['to'].toString()).toList()}); }
-    else {setState(()=>{_selected=null,_targets=[]});}
+    if(piece=='Q') { final moves=_game.moves({'square':square,'verbose':true}).cast<Map>(); setState(() { _selected=square; _targets=moves.map((m)=>m['to'].toString()).toList(); }); }
+    else {setState(() { _selected=null; _targets=[]; });}
   }
   void _reset(){setState((){_game.load('7k/8/5KQ1/8/8/8/8/8 w - - 0 1');_selected=null;_targets=[];_solved=false;_feedback='White to play. Find the checkmate in one move.';});}
   @override
