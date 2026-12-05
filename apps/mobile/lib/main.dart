@@ -317,8 +317,8 @@ class _ChessHomePageState extends State<ChessHomePage> {
                                           button: true,
                                           child: Container(
                                             decoration: BoxDecoration(
-                                              color: isSelected ? gold : (isLight ? lightSquare : darkSquare),
-                                              border: isTarget ? Border.all(color: green, width: 3) : null,
+                                              color: isSelected ? const Color(0xFFE5B72F) : (isLight ? const Color(0xFFF0EBDD) : const Color(0xFF78816D)),
+                                              border: isTarget ? Border.all(color: const Color(0xFFB5D8A5), width: 2) : null,
                                             ),
                                             child: Stack(
                                               alignment: Alignment.center,
@@ -326,12 +326,13 @@ class _ChessHomePageState extends State<ChessHomePage> {
                                                 if (isTarget && piece.isEmpty) Container(width: 13, height: 13, decoration: BoxDecoration(color: const Color(0xFF244D35).withValues(alpha: 0.55), shape: BoxShape.circle)),
                                                 if (isTarget && piece.isNotEmpty) Container(width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF244D35), width: 3))),
                                                 if (piece.isNotEmpty) Text(symbols[piece] ?? '', style: TextStyle(
-                                                  fontFamily: 'DejaVu Sans',
-                                                  fontSize: 34,
+                                                  fontSize: 36,
                                                   height: 1,
-                                                  color: isWhite ? Colors.white : ink,
-                                                  shadows: isWhite ? const [Shadow(color: ink, blurRadius: 2)] : null,
+                                                  color: isWhite ? const Color(0xFFFFFEF8) : const Color(0xFF171A17),
+                                                  shadows: const [Shadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 1))],
                                                 )),
+                                                if (displayCol == 0) Positioned(left: 3, top: 2, child: Text('${8 - row}', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: isLight ? const Color(0xFF78816D) : const Color(0xFFF0EBDD)))),
+                                                if (displayRow == 7) Positioned(right: 3, bottom: 1, child: Text(String.fromCharCode(97 + col), style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: isLight ? const Color(0xFF78816D) : const Color(0xFFF0EBDD)))),
                                               ],
                                             ),
                                           ),
