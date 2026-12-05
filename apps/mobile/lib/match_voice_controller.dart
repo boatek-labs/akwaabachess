@@ -4,7 +4,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 class MatchVoiceController {
   MatchVoiceController({required this.socket,required this.gameCode,required this.isInitiator});
   final io.Socket socket; final String gameCode; final bool isInitiator;
-  RTCPeerConnection? _peer; MediaStream? _local; bool _closed=false; bool _remoteReady=false;
+  RTCPeerConnection? _peer; MediaStream? _local; bool _closed=false;
   String status='Waiting for both players to enable voice.';
   Future<void> start() async {
     if(_closed)return;
