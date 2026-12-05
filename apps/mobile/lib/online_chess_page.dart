@@ -126,8 +126,11 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
       return;
     }
     _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':true},ack:(d){
-      if(d is Map && d['ok']==true){if(mounted)setState(() { _voiceRequested=true; _message='Voice consent enabled. Waiting for your opponent.'; });}
-      else if(mounted)setState(()=>_message=d is Map?(d['error']??'Voice could not start').toString():'Voice could not start.');
+      if(d is Map && d['ok']==true){
+        if(mounted){setState(() { _voiceRequested=true; _message='Voice consent enabled. Waiting for your opponent.'; });}
+      } else if(mounted){
+        setState(()=>_message=d is Map?(d['error']??'Voice could not start').toString():'Voice could not start.');
+      }
     });
   }
   Future<void> _toggleMute() async {
