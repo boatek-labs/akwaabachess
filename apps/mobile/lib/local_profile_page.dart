@@ -1,4 +1,5 @@
 import 'dart:convert';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 class LocalProfilePage extends StatefulWidget{const LocalProfilePage({super.key});@override State<LocalProfilePage> createState()=>_LocalProfilePageState();}
