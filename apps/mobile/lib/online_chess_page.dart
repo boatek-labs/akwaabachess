@@ -27,10 +27,8 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   String? _token, _playerName, _roomCode, _myColor;
   String _message = 'Sign in securely to play online, build your rating and connect with friends.';
   bool _signingIn = false;
-  final GoogleSignIn _google = GoogleSignIn(
-    serverClientId: const String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID', defaultValue: '631381557341-n3mq2hnro3if4d74upvs96sbt44aed1a.apps.googleusercontent.com'),
-    scopes: const ['email'],
-  );
+  final GoogleSignIn _google = GoogleSignIn.instance;
+  late final Future<void> _googleInitialization;
   String _timeControl = 'rapid';
   bool _searching = false, _online = false;
   io.Socket? _socket;
@@ -42,7 +40,16 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   bool _voiceRequested=false, _voiceReady=false, _voiceMuted=false;
 
   @override
-  void initState() { super.initState(); _restoreSession(); }
+  void initState() {
+    super.initState();
+    _googleInitialization = _google.initialize(
+      serverClientId: const String.fromEnvironment(
+        'GOOGLE_SERVER_CLIENT_ID',
+        defaultValue: '631381557341-n3mq2hnro3if4d74upvs96sbt44aed1a.apps.googleusercontent.com',
+      ),
+    );
+    _restoreSession();
+  }
   Future<void> _restoreSession() async {
     final token = await _storage.read(key: 'akwaaba_session');
     if (token == null || !mounted) return;
@@ -54,13 +61,12 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     if (_signingIn) return;
     setState(() { _signingIn = true; _message = 'Connecting to Google…'; });
     try {
-      final account = await _google.signIn();
-      if (account == null) {
-        if (mounted) setState(() => _message = 'Sign-in cancelled.');
-        return;
+      await _googleInitialization;
+      if (!_google.supportsAuthenticate()) {
+        throw Exception('Google sign-in is unavailable on this device.');
       }
-      final auth = await account.authentication;
-      final credential = auth.idToken;
+      final account = await _google.authenticate();
+      final credential = account.authentication.idToken;
       if (credential == null || credential.isEmpty) {
         throw Exception('Google did not return an ID token. Check the Android and Web OAuth client configuration.');
       }
@@ -92,7 +98,10 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
 
   Future<void> _signOut() async {
     await _storage.delete(key: 'akwaaba_session');
-    try { await _google.signOut(); } catch (_) {}
+    try {
+      await _googleInitialization;
+      await _google.signOut();
+    } catch (_) {}
     _socket?.dispose();
     if (!mounted) return;
     setState(() {
