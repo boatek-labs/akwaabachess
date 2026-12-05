@@ -271,7 +271,8 @@ io.use((socket, next) => {
 
 const rooms = new Map();
 const queue = [];
-const reconnectTimers = new Map();\nconst voiceOptIns = new Set();
+const reconnectTimers = new Map();
+const voiceOptIns = new Set();
 const RECONNECT_GRACE_MS = 60_000;
 const CONTROL_MS = { bullet: 60000, blitz: 300000, rapid: 600000, classical: 1800000 };
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -282,7 +283,8 @@ const snapshot = room => ({
   pgn: room.game.pgn(),
   status: room.game.isGameOver() ? (room.game.isCheckmate() ? 'checkmate' : 'draw') : (room.gameResult ? 'finished' : 'playing'),
   clocks: room.clocks ? { w: Math.max(0, room.clocks.w - (room.activeClock === 'w' ? Date.now() - room.clockStartedAt : 0)), b: Math.max(0, room.clocks.b - (room.activeClock === 'b' ? Date.now() - room.clockStartedAt : 0)) } : null,
-  players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),\n  spectators: room.spectators?.size || 0,
+  players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),
+  spectators: room.spectators?.size || 0,
 });
 
 function safeName(value) {
@@ -508,7 +510,9 @@ io.on('connection', socket => {
     if (room.players.size === 0) rooms.delete(room.code);
     else sendState(room);
   });
-  socket.on('disconnect', () => {\n    voiceOptIns.delete(socket.id);\n    for(const room of rooms.values()){if(room.spectators?.delete(socket.id)) sendState(room);}
+  socket.on('disconnect', () => {
+    voiceOptIns.delete(socket.id);
+    for(const room of rooms.values()){if(room.spectators?.delete(socket.id)) sendState(room);}
     const queueIndex = queue.findIndex(item => item.socketId === socket.id);
     if (queueIndex >= 0) queue.splice(queueIndex, 1);
     for (const [code, room] of rooms) {
