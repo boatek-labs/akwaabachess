@@ -272,7 +272,7 @@ io.use((socket, next) => {
 const rooms = new Map();
 const queue = [];
 const reconnectTimers = new Map();
-const voiceOptIns = new Set();
+const voiceOptIns = new Set();\nconst pendingChallenges = new Map();
 const RECONNECT_GRACE_MS = 60_000;
 const CONTROL_MS = { bullet: 60000, blitz: 300000, rapid: 600000, classical: 1800000 };
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -372,6 +372,41 @@ async function persistRoomFinish(room, forcedResult = null) {
 io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
 
+
+  socket.on('challenge_player', async (payload = {}, reply = () => {}) => {
+    const targetId=String(payload.playerId||'');
+    const control=String(payload.timeControl||'rapid');
+    if(!validUuid(targetId)||targetId===socket.data.playerId||!Object.hasOwn(CONTROL_MS,control)) return reply({ok:false,error:'Invalid challenge details.'});
+    try {
+      const relation=await query(`SELECT 1 FROM friendships f
+        WHERE f.status='accepted' AND ((f.requester_id=$1 AND f.addressee_id=$2) OR (f.requester_id=$2 AND f.addressee_id=$1))
+        AND NOT EXISTS (SELECT 1 FROM player_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=$2) OR (b.blocker_id=$2 AND b.blocked_id=$1))`,
+        [socket.data.playerId,targetId]);
+      if(!relation.rowCount) return reply({ok:false,error:'Direct challenges are available to accepted friends only.'});
+      const target=[...io.sockets.sockets.values()].find(s=>s.data.playerId===targetId);
+      if(!target) return reply({ok:false,error:'Your friend is not online right now.'});
+      const id=crypto.randomBytes(12).toString('hex');
+      pendingChallenges.set(id,{fromSocketId:socket.id,toSocketId:target.id,timeControl:control,createdAt:Date.now()});
+      target.emit('challenge_received',{id,from:socket.data.playerName,timeControl:control});
+      reply({ok:true,challengeId:id});
+    } catch { reply({ok:false,error:'Could not send challenge.'}); }
+  });
+  socket.on('respond_challenge', async (payload = {}, reply = () => {}) => {
+    const id=String(payload.challengeId||''), challenge=pendingChallenges.get(id);
+    if(!challenge||challenge.toSocketId!==socket.id) return reply({ok:false,error:'Challenge expired or unavailable.'});
+    pendingChallenges.delete(id);
+    if(payload.accept!==true) {io.to(challenge.fromSocketId).emit('challenge_declined');return reply({ok:true,accepted:false});}
+    const inviter=io.sockets.sockets.get(challenge.fromSocketId);
+    if(!inviter) return reply({ok:false,error:'Challenger disconnected.'});
+    const room=createRoom(inviter,inviter.data.playerName);
+    room.timeControl=challenge.timeControl;
+    room.clocks={w:CONTROL_MS[room.timeControl],b:CONTROL_MS[room.timeControl]};
+    room.players.set(socket.id,{name:socket.data.playerName,color:'b',playerId:socket.data.playerId,connected:true});
+    socket.join(room.code);
+    await persistRoomStart(room);startClock(room);sendState(room);
+    reply({ok:true,room:snapshot(room),color:'b'});
+    inviter.emit('match_found',{room:snapshot(room),color:'w'});
+  });
   socket.on('join_spectator', (payload = {}, reply = () => {}) => {
     const code=String(payload.code||'').trim().toUpperCase();
     const room=rooms.get(code);
