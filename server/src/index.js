@@ -315,6 +315,7 @@ io.on('connection', socket => {
     room.players.set(socket.id, { name: socket.data.playerName, color: 'b', playerId: socket.data.playerId, connected: true });
     socket.join(room.code);
     await persistRoomStart(room);
+    startClock(room);
     sendState(room);
     reply({ ok: true, waiting: false, room: snapshot(room), color: 'b' });
     opponent.emit('match_found', { room: snapshot(room), color: 'w' });
