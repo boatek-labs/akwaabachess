@@ -45,6 +45,9 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.boateklabs --project-name akwaaba_chess .
 
+      - name: Ensure Android network permission
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
       - name: Install dependencies
         run: flutter pub get
 
