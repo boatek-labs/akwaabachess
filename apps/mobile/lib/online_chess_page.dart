@@ -118,17 +118,17 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     if(_voice!=null||_socket==null||_roomCode==null||_myColor==null)return;
     final voice=MatchVoiceController(socket:_socket!,gameCode:_roomCode!,isInitiator:_myColor=='w');
     _voice=voice;await voice.start();
-    if(mounted)setState(()=>_message=voice.status);
+    if(mounted){setState(()=>_message=voice.status);}
   }
   Future<void> _toggleVoice() async {
     if(_socket?.connected!=true||_roomCode==null){setState(()=>_message='Join a live match before enabling voice.');return;}
     if(_voiceRequested){
       _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':false});
       await _voice?.stop();_voice=null;
-      if(mounted)setState(() { _voiceRequested=false; _voiceReady=false; _voiceMuted=false; });
+      if(mounted){setState(() { _voiceRequested=false; _voiceReady=false; _voiceMuted=false; });}
       return;
     }
-    _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':true},ack:(d){
+    _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':true},ack:(d) async {
       if(d is Map && d['ok']==true){
         if(mounted){setState(() { _voiceRequested=true; _message='Voice consent enabled. Waiting for your opponent.'; });}
         if(_voiceReady) await _beginVoice();
