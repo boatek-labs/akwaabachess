@@ -11,7 +11,7 @@ class _PlayerDirectoryPageState extends State<PlayerDirectoryPage>{
  final _search=TextEditingController(); bool _loading=false; String? _error; List<dynamic> _players=[];
  Future<void> _find() async {
   final q=_search.text.trim(); if(q.length<2){setState(()=>_error='Enter at least two characters.');return;}
-  setState(()=>{_loading=true,_error=null});
+  setState(() { _loading=true; _error=null; });
   try{final r=await http.get(Uri.parse('$_base/api/players/search?q=${Uri.encodeQueryComponent(q)}')).timeout(const Duration(seconds:12));if(r.statusCode!=200)throw Exception(jsonDecode(r.body)['error']??'Search unavailable');if(mounted)setState(()=>_players=List<dynamic>.from(jsonDecode(r.body)['players']??[]));}
   catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
   finally{if(mounted)setState(()=>_loading=false);}
