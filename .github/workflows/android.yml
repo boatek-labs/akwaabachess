@@ -50,6 +50,17 @@ jobs:
           sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
 
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-pub
+
+      - name: Run tests
+        run: flutter test --no-pub
+
+      # Keep signing after code checks so an invalid/missing release key never
+      # hides Dart analysis or test failures.
       - name: Configure release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -68,17 +79,16 @@ jobs:
           import base64, os, re
           from pathlib import Path
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
-          # Termux prints the shell prompt immediately after base64 -w 0 output.
-          raw = re.sub(r"\s*~\s*\$\s*$", "", raw).strip()
-          raw = re.sub(r"^base64\s+-w\s+0[^\n]*\n", "", raw).strip()
-          raw = re.sub(r"\s+", "", raw)
-          raw = re.sub(r"[^A-Za-z0-9+/=]", "", raw)
+          # Remove only known terminal prompt/line-wrap artifacts; never discard
+          # arbitrary characters because that can silently corrupt a keystore.
+          raw = re.sub(r"\\s*~\\s*\\$\\s*$", "", raw).strip()
+          raw = re.sub(r"\\s+", "", raw)
           try:
               decoded = base64.b64decode(raw, validate=True)
           except Exception as exc:
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 is not clean Base64. Re-copy only the command output, without the Termux prompt.") from exc
-          if not decoded.startswith(b"\xfe\xed\xfe\xed"):
-              raise SystemExit("Decoded file is not a Java keystore (JKS). Check the Base64 secret.")
+              raise SystemExit("ANDROID_KEYSTORE_BASE64 is not valid Base64. Copy only the clean Base64 file contents, without the shell prompt.") from exc
+          if not decoded.startswith(b"\\xfe\\xed\\xfe\\xed"):
+              raise SystemExit("Decoded file does not have the JKS header. Check the Base64 secret.")
           Path("android/app/akwaaba-release.jks").write_bytes(decoded)
           PY
           keytool -list -keystore android/app/akwaaba-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
@@ -107,15 +117,6 @@ jobs:
           source = source.replace(debug_line, 'signingConfig = signingConfigs.getByName("release")', 1)
           p.write_text(source)
           PY
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Analyze Dart code
-        run: flutter analyze --no-pub
-
-      - name: Run tests
-        run: flutter test --no-pub
 
       - name: Build signed release APK
         env:
