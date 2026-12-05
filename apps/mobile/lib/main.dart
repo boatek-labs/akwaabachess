@@ -77,7 +77,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
     return '${game.turn == rules.Color.WHITE ? 'White' : 'Black'} to move';
   }
 
-  void tapSquare(int row, int col) {
+  Future<void> tapSquare(int row, int col) async {
     if (game.game_over) return;
     final actualRow = flipped ? 7 - row : row;
     final actualCol = flipped ? 7 - col : col;
@@ -87,7 +87,22 @@ class _ChessHomePageState extends State<ChessHomePage> {
     if (selected != null && targets.contains(square)) {
       final move = <String, String>{'from': selected!, 'to': square};
       if (current.toLowerCase() == 'p' && (square.endsWith('8') || square.endsWith('1'))) {
-        move['promotion'] = 'q';
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Promote pawn'),
+            content: const Text('Choose the piece your pawn becomes.'),
+            actions: [
+              for (final option in const [('q', 'Queen'), ('r', 'Rook'), ('b', 'Bishop'), ('n', 'Knight')])
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, option.$1),
+                  child: Text(option.$2),
+                ),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        move['promotion'] = choice;
       }
       try {
         final legalMove = game.moves({'square': selected, 'verbose': true})
