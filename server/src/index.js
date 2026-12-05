@@ -131,6 +131,96 @@ app.post('/api/tournaments/:id/join', requireAuth, async (req, res) => {
   } catch { return res.status(503).json({ error: 'Tournament registration is temporarily unavailable.' }); }
 });
 
+
+const validUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
+
+app.get('/api/friends', requireAuth, async (req,res) => {
+  try {
+    const result=await query(`SELECT f.id,f.status,f.created_at,
+      CASE WHEN f.requester_id=$1 THEN f.addressee_id ELSE f.requester_id END AS player_id,
+      u.display_name,u.username,u.avatar_url,
+      CASE WHEN f.requester_id=$1 THEN 'sent' ELSE 'received' END AS direction
+      FROM friendships f JOIN users u ON u.id=CASE WHEN f.requester_id=$1 THEN f.addressee_id ELSE f.requester_id END
+      WHERE f.requester_id=$1 OR f.addressee_id=$1 ORDER BY f.updated_at DESC LIMIT 100`,[req.auth.sub]);
+    res.json({friends:result.rows});
+  } catch {res.status(503).json({error:'Friend list is temporarily unavailable.'});}
+});
+app.post('/api/friends/:id/request', requireAuth, async (req,res) => {
+  const target=req.params.id;
+  if(!validUuid(target)||target===req.auth.sub) return res.status(400).json({error:'Choose a valid player.'});
+  try {
+    const exists=await query('SELECT id FROM users WHERE id=$1',[target]);
+    if(!exists.rowCount) return res.status(404).json({error:'Player not found.'});
+    const blocked=await query('SELECT 1 FROM player_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)',[req.auth.sub,target]);
+    if(blocked.rowCount) return res.status(403).json({error:'Friend requests are unavailable between these accounts.'});
+    const result=await query(`INSERT INTO friendships(requester_id,addressee_id,status)
+      VALUES($1,$2,'pending') ON CONFLICT(requester_id,addressee_id)
+      DO UPDATE SET status=CASE WHEN friendships.status='declined' THEN 'pending' ELSE friendships.status END,updated_at=NOW()
+      RETURNING id,status`,[req.auth.sub,target]);
+    res.status(201).json({request:result.rows[0]});
+  } catch {res.status(503).json({error:'Could not send friend request.'});}
+});
+app.post('/api/friends/:id/respond', requireAuth, async (req,res) => {
+  const requestId=req.params.id, action=String(req.body?.action||'');
+  if(!validUuid(requestId)||!['accept','decline'].includes(action)) return res.status(400).json({error:'Invalid friend response.'});
+  try {
+    const result=await query(`UPDATE friendships SET status=$1,updated_at=NOW()
+      WHERE id=$2 AND addressee_id=$3 AND status='pending' RETURNING id,status`,
+      [action==='accept'?'accepted':'declined',requestId,req.auth.sub]);
+    if(!result.rowCount) return res.status(404).json({error:'Pending friend request not found.'});
+    res.json({request:result.rows[0]});
+  } catch {res.status(503).json({error:'Could not update friend request.'});}
+});
+app.post('/api/players/:id/block', requireAuth, async (req,res) => {
+  const target=req.params.id;
+  if(!validUuid(target)||target===req.auth.sub) return res.status(400).json({error:'Choose a valid player.'});
+  try {
+    await query('INSERT INTO player_blocks(blocker_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[req.auth.sub,target]);
+    await query(`DELETE FROM friendships WHERE (requester_id=$1 AND addressee_id=$2) OR (requester_id=$2 AND addressee_id=$1)`,[req.auth.sub,target]);
+    res.json({blocked:true});
+  } catch {res.status(503).json({error:'Could not block this player.'});}
+});
+app.delete('/api/players/:id/block', requireAuth, async (req,res) => {
+  if(!validUuid(req.params.id)) return res.status(400).json({error:'A valid player ID is required.'});
+  try {await query('DELETE FROM player_blocks WHERE blocker_id=$1 AND blocked_id=$2',[req.auth.sub,req.params.id]);res.json({blocked:false});}
+  catch {res.status(503).json({error:'Could not update block list.'});}
+});
+app.post('/api/reports', requireAuth, async (req,res) => {
+  const {reportedPlayerId,gameId,category,details}=req.body||{};
+  if(!validUuid(reportedPlayerId)||reportedPlayerId===req.auth.sub||!['harassment','cheating','inappropriate_chat','impersonation','other'].includes(category)) return res.status(400).json({error:'Choose a valid player and report category.'});
+  if(details!=null && (typeof details!=='string'||details.length>1000)) return res.status(400).json({error:'Report details must be under 1000 characters.'});
+  if(gameId!=null&&!validUuid(gameId)) return res.status(400).json({error:'Invalid game reference.'});
+  try {
+    const result=await query(`INSERT INTO player_reports(reporter_id,reported_id,game_id,category,details)
+      VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at`,[req.auth.sub,reportedPlayerId,gameId||null,category,details||null]);
+    res.status(201).json({report:result.rows[0]});
+  } catch {res.status(503).json({error:'Could not submit report.'});}
+});
+app.get('/api/tournaments/:id/standings', async (req,res) => {
+  if(!validUuid(req.params.id)) return res.status(400).json({error:'A valid tournament ID is required.'});
+  try {
+    const result=await query(`SELECT e.user_id,u.display_name,u.username,e.seed,e.score,
+      COUNT(r.id)::int AS games_played,
+      COUNT(r.id) FILTER (WHERE r.result='1-0' AND r.white_player=e.user_id OR r.result='0-1' AND r.black_player=e.user_id)::int AS wins
+      FROM tournament_entries e JOIN users u ON u.id=e.user_id
+      LEFT JOIN tournament_rounds r ON r.tournament_id=e.tournament_id AND (r.white_player=e.user_id OR r.black_player=e.user_id)
+      WHERE e.tournament_id=$1 GROUP BY e.user_id,u.display_name,u.username,e.seed,e.score
+      ORDER BY e.score DESC,e.seed NULLS LAST,u.display_name`,[req.params.id]);
+    res.json({standings:result.rows});
+  } catch {res.status(503).json({error:'Tournament standings are unavailable.'});}
+});
+app.get('/api/tournaments/:id/rounds', async (req,res) => {
+  if(!validUuid(req.params.id)) return res.status(400).json({error:'A valid tournament ID is required.'});
+  try {
+    const result=await query(`SELECT r.id,r.round_number,r.result,r.game_id,
+      w.display_name AS white_name,b.display_name AS black_name
+      FROM tournament_rounds r LEFT JOIN users w ON w.id=r.white_player
+      LEFT JOIN users b ON b.id=r.black_player WHERE r.tournament_id=$1
+      ORDER BY r.round_number,r.id`,[req.params.id]);
+    res.json({rounds:result.rows});
+  } catch {res.status(503).json({error:'Tournament rounds are unavailable.'});}
+});
+
 app.get('/api/schools/leaderboard', async (_req, res) => {
   try {
     const result = await query(
@@ -181,7 +271,7 @@ io.use((socket, next) => {
 
 const rooms = new Map();
 const queue = [];
-const reconnectTimers = new Map();
+const reconnectTimers = new Map();\nconst voiceOptIns = new Set();
 const RECONNECT_GRACE_MS = 60_000;
 const CONTROL_MS = { bullet: 60000, blitz: 300000, rapid: 600000, classical: 1800000 };
 const makeCode = () => crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -192,7 +282,7 @@ const snapshot = room => ({
   pgn: room.game.pgn(),
   status: room.game.isGameOver() ? (room.game.isCheckmate() ? 'checkmate' : 'draw') : (room.gameResult ? 'finished' : 'playing'),
   clocks: room.clocks ? { w: Math.max(0, room.clocks.w - (room.activeClock === 'w' ? Date.now() - room.clockStartedAt : 0)), b: Math.max(0, room.clocks.b - (room.activeClock === 'b' ? Date.now() - room.clockStartedAt : 0)) } : null,
-  players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),
+  players: [...room.players.entries()].map(([id, player]) => ({ id, name: player.name, color: player.color, connected: io.sockets.sockets.has(id) })),\n  spectators: room.spectators?.size || 0,
 });
 
 function safeName(value) {
@@ -201,7 +291,7 @@ function safeName(value) {
 function createRoom(socket, name) {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
-  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', clocks: { w: 600000, b: 600000 }, activeClock: null, clockStartedAt: 0, clockTimer: null, gameResult: null, persistenceStarted: false };
+  const room = { code, game: new Chess(), players: new Map(), createdAt: Date.now(), gameId: null, timeControl: 'rapid', clocks: { w: 600000, b: 600000 }, activeClock: null, clockStartedAt: 0, clockTimer: null, gameResult: null, persistenceStarted: false, spectators: new Set() };
   room.players.set(socket.id, { name: safeName(name), color: 'w', playerId: socket.data.playerId, connected: true });
   rooms.set(code, room);
   socket.join(code);
@@ -279,6 +369,32 @@ async function persistRoomFinish(room, forcedResult = null) {
 }
 io.on('connection', socket => {
   socket.emit('server_ready', { socketId: socket.id });
+
+  socket.on('join_spectator', (payload = {}, reply = () => {}) => {
+    const code=String(payload.code||'').trim().toUpperCase();
+    const room=rooms.get(code);
+    if(!room) return reply({ok:false,error:'Game not found.'});
+    if(room.players.has(socket.id)) return reply({ok:false,error:'Players cannot join their own game as spectators.'});
+    room.spectators.add(socket.id); socket.join(code);
+    reply({ok:true,room:snapshot(room)});
+  });
+  socket.on('leave_spectator', (payload = {}) => {
+    const room=rooms.get(String(payload.code||'').toUpperCase());
+    if(room){room.spectators?.delete(socket.id);socket.leave(room.code);sendState(room);}
+  });
+  socket.on('voice_opt_in', (payload = {}, reply = () => {}) => {
+    const room=rooms.get(String(payload.code||'').toUpperCase());
+    if(!room||!room.players.has(socket.id)||room.players.size!==2) return reply({ok:false,error:'Voice is only available to players in a live two-player game.'});
+    if(payload.enabled===true) voiceOptIns.add(socket.id); else voiceOptIns.delete(socket.id);
+    reply({ok:true,enabled:voiceOptIns.has(socket.id)});
+  });
+  socket.on('voice_signal', (payload = {}) => {
+    const room=rooms.get(String(payload.code||'').toUpperCase());
+    if(!room||!room.players.has(socket.id)||!voiceOptIns.has(socket.id)) return;
+    const peer=[...room.players.keys()].find(id=>id!==socket.id);
+    if(peer&&voiceOptIns.has(peer)&&['offer','answer','candidate'].includes(payload.kind))
+      io.to(peer).emit('voice_signal',{kind:payload.kind,data:payload.data});
+  });
   socket.on('create_game', (payload = {}, reply = () => {}) => {
     if (rooms.size >= 5000) return reply({ ok: false, error: 'The game service is busy. Try again shortly.' });
     const room = createRoom(socket, socket.data.playerName);
@@ -392,7 +508,7 @@ io.on('connection', socket => {
     if (room.players.size === 0) rooms.delete(room.code);
     else sendState(room);
   });
-  socket.on('disconnect', () => {
+  socket.on('disconnect', () => {\n    voiceOptIns.delete(socket.id);\n    for(const room of rooms.values()){if(room.spectators?.delete(socket.id)) sendState(room);}
     const queueIndex = queue.findIndex(item => item.socketId === socket.id);
     if (queueIndex >= 0) queue.splice(queueIndex, 1);
     for (const [code, room] of rooms) {
