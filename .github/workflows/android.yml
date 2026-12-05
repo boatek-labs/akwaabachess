@@ -140,9 +140,22 @@ jobs:
         run: flutter build apk --release --no-pub
 
       - name: Verify APK signing certificate
+        shell: bash
         run: |
-          apksigner verify --verbose build/app/outputs/flutter-apk/app-release.apk
-          apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$sdk_root" ] || [ ! -d "$sdk_root/build-tools" ]; then
+            echo "::error::Android SDK build-tools directory not found. ANDROID_SDK_ROOT='$sdk_root' ANDROID_HOME='${ANDROID_HOME:-}'"
+            exit 1
+          fi
+          signer="$(find "$sdk_root/build-tools" -type f -name apksigner -perm -u+x -print | sort -V | tail -n 1)"
+          if [ -z "$signer" ]; then
+            echo "::error::apksigner is missing from $sdk_root/build-tools. Install Android SDK Build-Tools in the workflow setup."
+            exit 1
+          fi
+          echo "Using APK signer: $signer"
+          "$signer" verify --verbose build/app/outputs/flutter-apk/app-release.apk
+          "$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
