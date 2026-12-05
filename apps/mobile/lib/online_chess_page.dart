@@ -8,6 +8,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:chess/chess.dart' as rules;
 import 'social_hub_page.dart';
 import 'spectator_page.dart';
+import 'match_voice_controller.dart';
 
 const apiBase = 'https://akwaaba-chess-api.onrender.com';
 const _storage = FlutterSecureStorage();
@@ -29,6 +30,8 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   Map<String, dynamic>? _room;
   List<Map<String, dynamic>> _leaders = [];
   Timer? _clockTicker;
+  MatchVoiceController? _voice;
+  bool _voiceRequested=false, _voiceReady=false, _voiceMuted=false;
 
   @override
   void initState() { super.initState(); _restoreSession(); }
@@ -75,6 +78,15 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
       _socket?.emit('respond_draw', {'code': _roomCode, 'accept': accept == true});
     });
     _socket!.on('game_finished', (d) { if (mounted) setState(() => _message = 'Game finished: ${d['result']} · ${d['reason']}'); });
+    _socket!.on('voice_ready', (d) async {
+      final ready=d is Map && d['ready']==true;
+      if(!ready){await _voice?.stop();_voice=null;}
+      if(mounted)setState(()=>_voiceReady=ready);
+      if(ready && _voiceRequested && _voice==null && _roomCode!=null && _myColor!=null){
+        final voice=MatchVoiceController(socket:_socket!,gameCode:_roomCode!,isInitiator:_myColor=='w');
+        _voice=voice;await voice.start();if(mounted)setState(()=>_message=voice.status);
+      }
+    });
     _socket!.connect();
   }
   Future<void> _emit(String event, Map<String,dynamic> payload, {bool waiting = false}) async {
@@ -103,6 +115,22 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
     });
     _clockTicker?.cancel();
     _clockTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+  }
+  Future<void> _toggleVoice() async {
+    if(_socket?.connected!=true||_roomCode==null){setState(()=>_message='Join a live match before enabling voice.');return;}
+    if(_voiceRequested){
+      _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':false});
+      await _voice?.stop();_voice=null;
+      if(mounted)setState(()=>{_voiceRequested=false,_voiceReady=false,_voiceMuted=false});
+      return;
+    }
+    _socket?.emitWithAck('voice_opt_in',{'code':_roomCode,'enabled':true},ack:(d){
+      if(d is Map && d['ok']==true){if(mounted)setState(()=>{_voiceRequested=true,_message='Voice consent enabled. Waiting for your opponent.'});}
+      else if(mounted)setState(()=>_message=d is Map?(d['error']??'Voice could not start').toString():'Voice could not start.');
+    });
+  }
+  Future<void> _toggleMute() async {
+    _voiceMuted=!_voiceMuted;await _voice?.setMuted(_voiceMuted);if(mounted)setState((){});
   }
   String _clock(dynamic raw) {
     final ms = (raw as num?)?.toInt() ?? 0;
@@ -144,7 +172,7 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
   static const _glyph = {'K':'♔','Q':'♕','R':'♖','B':'♗','N':'♘','P':'♙','k':'♚','q':'♛','r':'♜','b':'♝','n':'♞','p':'♟'};
 
   @override
-  void dispose() { _clockTicker?.cancel(); _socket?.dispose(); _code.dispose(); super.dispose(); }
+  void dispose() { _clockTicker?.cancel(); _voice?.stop(); _socket?.dispose(); _code.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +221,11 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
               ]))));})))))),
           const SizedBox(height:12),
           SelectableText('Share code: $_roomCode'),
+          Wrap(spacing:8,children:[
+            OutlinedButton.icon(onPressed:_toggleVoice,icon:Icon(_voiceRequested?Icons.mic_off:Icons.mic),label:Text(_voiceRequested?'Disable voice':'Enable voice')),
+            if(_voiceReady) TextButton.icon(onPressed:_toggleMute,icon:Icon(_voiceMuted?Icons.mic_off:Icons.mic_none),label:Text(_voiceMuted?'Unmute':'Mute')),
+          ]),
+          if(_voiceRequested) Text(_voiceReady?(_voice?.status??'Connecting voice…'):'Waiting for both players to opt in.',style:const TextStyle(fontSize:12,color:Colors.black54)),
           Wrap(spacing:8,children:[
             TextButton(onPressed:()=>_socket?.emitWithAck('offer_draw',{'code':_roomCode},ack:(_){setState(()=>_message='Draw offer sent.');}),child:const Text('Offer draw')),
             TextButton(onPressed:()=>_socket?.emitWithAck('resign',{'code':_roomCode},ack:(_){setState(()=>_message='You resigned.');}),child:const Text('Resign')),
