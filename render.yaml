@@ -16,5 +16,7 @@ services:
         generateValue: true
       - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: TOURNAMENT_ADMIN_IDS
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://akwaaba-chess.vercel.app
