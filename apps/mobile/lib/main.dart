@@ -290,7 +290,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
                         aspectRatio: 1,
                         child: Container(
                           padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(5)),
+                          decoration: BoxDecoration(\n                            color: ink,\n                            borderRadius: BorderRadius.circular(14),\n                            border: Border.all(color: const Color(0xFF343434), width: 1),\n                            boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 22, offset: Offset(0, 10))],\n                          ),
                           child: Column(
                             children: List.generate(8, (displayRow) {
                               final row = flipped ? 7 - displayRow : displayRow;
@@ -318,7 +318,7 @@ class _ChessHomePageState extends State<ChessHomePage> {
                                             child: Stack(
                                               alignment: Alignment.center,
                                               children: [
-                                                if (isTarget) Container(width: 12, height: 12, decoration: const BoxDecoration(color: green, shape: BoxShape.circle)),
+                                                if (isTarget && piece.isEmpty) Container(width: 13, height: 13, decoration: BoxDecoration(color: const Color(0xFF244D35).withValues(alpha: 0.55), shape: BoxShape.circle)),\n                                                if (isTarget && piece.isNotEmpty) Container(width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF244D35), width: 3))),
                                                 if (piece.isNotEmpty) Text(symbols[piece] ?? '', style: TextStyle(
                                                   fontFamily: 'DejaVu Sans',
                                                   fontSize: 34,
