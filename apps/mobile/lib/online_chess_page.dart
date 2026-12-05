@@ -293,10 +293,13 @@ class _OnlineChessPageState extends State<OnlineChessPage> {
           AspectRatio(aspectRatio:1,child:Column(children:List.generate(8,(r)=>Expanded(child:Row(children:List.generate(8,(c){
             final rr=_myColor=='w'?r:7-r, cc=_myColor=='w'?c:7-c, piece=board[rr][cc], sq='${String.fromCharCode(97+cc)}${8-rr}';
             return Expanded(child:GestureDetector(onTap:()=>_tap(r,c),child:Container(
-              color:_selected==sq?const Color(0xFFE5B72F):((rr+cc).isEven?const Color(0xFFECE7D9):const Color(0xFF7C806E)),
+              color:_selected==sq?const Color(0xFFE5B72F):((rr+cc).isEven?const Color(0xFFF0EBDD):const Color(0xFF78816D)),
               child:Stack(alignment:Alignment.center,children:[
-                if(_targets.contains(sq)) const Icon(Icons.circle,size:10,color:Color(0xFF16834A)),
-                if(piece.isNotEmpty) Text(_glyph[piece]??'',style:TextStyle(fontSize:32,color:piece==piece.toUpperCase()?Colors.white:const Color(0xFF171717))),
+                if(_targets.contains(sq) && piece.isEmpty) Container(width:12,height:12,decoration:BoxDecoration(color:const Color(0x88244D35),borderRadius:BorderRadius.circular(20))),
+                if(_targets.contains(sq) && piece.isNotEmpty) Container(width:34,height:34,decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:const Color(0xFF244D35),width:3))),
+                if(piece.isNotEmpty) Text(_glyph[piece]??'',style:TextStyle(fontSize:35,height:1,color:piece==piece.toUpperCase()?const Color(0xFFFFFEF8):const Color(0xFF171A17),shadows:const [Shadow(color:Color(0x66000000),blurRadius:2,offset:Offset(0,1))])),
+                if(c==0) Positioned(left:3,top:2,child:Text('${8-rr}',style:TextStyle(fontSize:8,fontWeight:FontWeight.w800,color:(rr+cc).isEven?const Color(0xFF78816D):const Color(0xFFF0EBDD)))),
+                if(r==7) Positioned(right:3,bottom:1,child:Text(String.fromCharCode(97+cc),style:TextStyle(fontSize:8,fontWeight:FontWeight.w800,color:(rr+cc).isEven?const Color(0xFF78816D):const Color(0xFFF0EBDD)))),
               ]))));})))))),
           const SizedBox(height:12),
           SelectableText('Share code: $_roomCode'),
