@@ -81,13 +81,13 @@ jobs:
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
           # Remove only known terminal prompt/line-wrap artifacts; never discard
           # arbitrary characters because that can silently corrupt a keystore.
-          raw = re.sub(r"\\s*~\\s*\\$\\s*$", "", raw).strip()
-          raw = re.sub(r"\\s+", "", raw)
+          raw = re.sub(r"\s*~\s*\$\s*$", "", raw).strip()
+          raw = re.sub(r"\s+", "", raw)
           try:
               decoded = base64.b64decode(raw, validate=True)
           except Exception as exc:
               raise SystemExit("ANDROID_KEYSTORE_BASE64 is not valid Base64. Copy only the clean Base64 file contents, without the shell prompt.") from exc
-          if not decoded.startswith(b"\\xfe\\xed\\xfe\\xed"):
+          if not decoded.startswith(b"\xfe\xed\xfe\xed"):
               raise SystemExit("Decoded file does not have the JKS header. Check the Base64 secret.")
           Path("android/app/akwaaba-release.jks").write_bytes(decoded)
           PY
