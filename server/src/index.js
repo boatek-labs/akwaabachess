@@ -238,6 +238,9 @@ app.post('/api/tournaments/:id/admin/results', requireAuth, requireTournamentAdm
   if(!validUuid(id)||!validUuid(roundId)||!['1-0','0-1','1/2-1/2'].includes(result)) return res.status(400).json({error:'Provide a valid pairing and result.'});
   try {
     const outcome=await withTransaction(async client=>{
+      const tournament=await client.query("SELECT format FROM tournaments WHERE id=$1 FOR UPDATE",[id]);
+      if(!tournament.rowCount) return false;
+      if(tournament.rows[0].format==='knockout' && result==='1/2-1/2') return 'knockout_draw';
       const updated=await client.query("UPDATE tournament_rounds SET result=$1 WHERE id=$2 AND tournament_id=$3 AND result='*' AND black_player IS NOT NULL RETURNING white_player,black_player",[result,roundId,id]);
       if(!updated.rowCount) return false;
       const {white_player,black_player}=updated.rows[0];
@@ -246,6 +249,7 @@ app.post('/api/tournaments/:id/admin/results', requireAuth, requireTournamentAdm
       else await client.query("UPDATE tournament_entries SET score=score+0.5 WHERE tournament_id=$1 AND user_id=ANY($2::uuid[])",[id,[white_player,black_player]]);
       return true;
     });
+    if(outcome==='knockout_draw') return res.status(409).json({error:'Knockout draws require a decisive tiebreak result before advancing.'});
     if(!outcome) return res.status(409).json({error:'Pairing not found or result already recorded.'});
     res.json({saved:true});
   } catch(error){console.error('Tournament result failed:',error.message);res.status(503).json({error:'Could not save tournament result.'});}
