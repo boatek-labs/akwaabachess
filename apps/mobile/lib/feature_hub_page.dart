@@ -29,7 +29,7 @@ class FeatureHubPage extends StatelessWidget {
       _FeatureLink(icon: Icons.emoji_events_outlined, title: 'Tournaments', detail: 'Discover upcoming competitions', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PublicTournamentsPage()))),
       _FeatureLink(icon: Icons.school, title: 'School standings', detail: 'Follow school chess participation', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SchoolStandingsPage()))),
       const SizedBox(height: 20),
-      const Text('Account features such as player profiles, friend challenges and personal match history will connect when account sign-in is added.', style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5)),
+      const Text('Sign in with Google from Online Play to unlock your player profile, friend challenges and personal match history.', style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5)),
     ]),
   );
 }
