@@ -82,15 +82,28 @@ jobs:
           import base64, os, re
           from pathlib import Path
           raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
-          raw = re.sub(r"\s*~\s*\$\s*$", "", raw).strip()
-          raw = re.sub(r"\s+", "", raw)
-          try:
-              decoded = base64.b64decode(raw, validate=True)
-          except Exception:
-              print("::warning::ANDROID_KEYSTORE_BASE64 is invalid. Building a testing APK with the generated debug key.")
-              raise SystemExit(10)
-          if not decoded.startswith(b"\xfe\xed\xfe\xed"):
-              print("::warning::The secret is not a JKS file. Building a testing APK with the generated debug key.")
+          candidates = [re.sub(r"\s+", "", raw)]
+          # Also tolerate terminal prompts/commands accidentally copied around
+          # the Base64 output, without accepting arbitrary decoded file types.
+          clean_lines = [
+              re.sub(r"\s+", "", line)
+              for line in raw.splitlines()
+              if re.fullmatch(r"[A-Za-z0-9+/=\s]+", line)
+          ]
+          if clean_lines:
+              candidates.append("".join(clean_lines))
+          candidates.extend(re.findall(r"[A-Za-z0-9+/]{100,}={0,2}", raw))
+          decoded = None
+          for candidate in dict.fromkeys(candidates):
+              try:
+                  value = base64.b64decode(candidate, validate=True)
+              except Exception:
+                  continue
+              if value.startswith(b"\xfe\xed\xfe\xed"):
+                  decoded = value
+                  break
+          if decoded is None:
+              print("::warning::ANDROID_KEYSTORE_BASE64 did not contain a valid JKS Base64 payload. Check that the GitHub secret contains only the full output of 'base64 -w 0' (not the command or terminal prompt). Building a testing APK with the generated debug key.")
               raise SystemExit(10)
           Path("android/app/akwaaba-release.jks").write_bytes(decoded)
           PY
