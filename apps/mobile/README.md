@@ -13,6 +13,19 @@ flutter test
 flutter run
 ```
 
+## Google sign-in configuration
+
+The Android app uses the Google Sign-In native flow and exchanges the Google ID token with `POST /api/auth/google`. The API verifies the token against the Web OAuth client ID configured on Render as `GOOGLE_CLIENT_ID`.
+
+Google Cloud Console must contain:
+- An Android OAuth client for package `com.boateklabs.akwaaba_chess` and the release signing SHA-1 fingerprint.
+- The Web OAuth client used as the server client ID in the app and as `GOOGLE_CLIENT_ID` on Render.
+
+The current release keystore fingerprint previously verified for this repository is:
+`11:2C:6E:CE:F6:7C:3F:2A:D0:21:6E:91:49:70:B0:ED:F9:BB:14:6C`
+
+Do not put a Google client secret, JWT secret, database URL or keystore password in the app or repository. The OAuth client IDs are public identifiers; private secrets remain server-side.
+
 ## Build APK
 
 ```sh
@@ -25,4 +38,4 @@ The GitHub Actions workflow creates the Android platform scaffold, runs static a
 
 ## Current scope
 
-The first Android milestone is an offline local two-player game. Online matchmaking, shared accounts, voice, cloud ratings, tournament operations and an offline computer opponent require the backend / engine milestones and are not represented as live features yet.
+The app includes offline local play and a basic offline computer opponent, plus Google account sign-in, online matchmaking/private rooms, player records, friend safety tools, spectator mode, and opt-in match voice. Online features require the production API, database schema and OAuth settings to be correctly configured; test voice on physical devices and networks before public release.
